@@ -30,6 +30,21 @@
       padding: 6px 14px;
       cursor: pointer;
     }
+    form {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    input {
+      font-size: 1rem;
+      padding: 4px;
+      width: 7em;
+    }
+    .message {
+      color: #b00020;
+      min-height: 1.2em;
+    }
   </style>
 </head>
 <body>
@@ -40,6 +55,16 @@
 
   <section id="gradesArea">
     <h2>Grades</h2>
+
+    <form id="subjectForm" novalidate>
+      <label>Subject <input id="subjectName" type="text"></label>
+      <label>Score % <input id="subjectScore" type="number" min="0" max="100"></label>
+      <label>Credits <input id="subjectCredits" type="number" min="0" step="0.5"></label>
+      <button type="submit">Add</button>
+    </form>
+    <p id="formMessage" class="message"></p>
+
+    <ul id="subjectList"></ul>
   </section>
 
   <section id="classArea">
@@ -60,6 +85,70 @@
       e.textContent = text;
       return e;
     }
+
+    // Turn form text into a number. An empty box becomes NaN (not a number),
+    // because Number("") would quietly give 0.
+    function toNumber(text) {
+      return text.trim() === "" ? NaN : Number(text);
+    }
+
+    // All the checks for a new subject. Empty text means OK.
+    function checkSubject(name, score, credits) {
+      if (!name.trim()) return "Enter a subject name";
+      if (isNaN(score) || score < 0 || score > 100) return "Score must be 0–100";
+      if (isNaN(credits) || credits <= 0) return "Credits must be more than 0";
+      return "";
+    }
+
+    // ===== Data =====
+    // Made-up test student only. Never put real student names or grades here.
+
+    let data = {
+      version: 1,
+      students: [
+        { id: "s1", name: "Test Student A", subjects: [] }
+      ]
+    };
+
+    // The student being edited (only one for now; the picker comes in step 7).
+    let currentStudent = data.students[0];
+
+    // ===== Subjects =====
+
+    const subjectForm = document.getElementById("subjectForm");
+    const nameInput = document.getElementById("subjectName");
+    const scoreInput = document.getElementById("subjectScore");
+    const creditsInput = document.getElementById("subjectCredits");
+    const formMessage = document.getElementById("formMessage");
+    const subjectList = document.getElementById("subjectList");
+
+    // Redraw the subject list from the data.
+    function render() {
+      subjectList.replaceChildren();
+      for (const s of currentStudent.subjects) {
+        subjectList.appendChild(el("li", s.name + " — " + s.score + "% — " + s.credits + " credits"));
+      }
+    }
+
+    subjectForm.addEventListener("submit", function (event) {
+      event.preventDefault();   // stop the page from reloading
+
+      const name = nameInput.value.trim();
+      const score = toNumber(scoreInput.value);
+      const credits = toNumber(creditsInput.value);
+
+      const problem = checkSubject(name, score, credits);
+      if (problem) {
+        formMessage.textContent = problem;
+        return;                 // add nothing
+      }
+
+      currentStudent.subjects.push({ name: name, score: score, credits: credits });
+      formMessage.textContent = "";
+      subjectForm.reset();
+      nameInput.focus();
+      render();
+    });
 
     // ===== Student / Teacher toggle =====
 
