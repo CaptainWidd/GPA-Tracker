@@ -52,6 +52,17 @@
       color: #b00020;
       font-weight: bold;
     }
+    #subjectList li {
+      margin-bottom: 6px;
+    }
+    input.score-edit {
+      width: 4.5em;
+    }
+    button.delete {
+      font-size: 0.85rem;
+      padding: 2px 8px;
+      margin-left: 8px;
+    }
   </style>
 </head>
 <body>
@@ -175,14 +186,52 @@
     // Redraw the subject list and GPA from the data.
     function render() {
       subjectList.replaceChildren();
-      for (const s of currentStudent.subjects) {
-        const li = el("li", s.name + " — " + s.score + "% — " + s.credits + " credits");
+      currentStudent.subjects.forEach(function (s, index) {
+        const li = document.createElement("li");
+        li.appendChild(el("span", s.name + " — "));
+
+        // Score box: change it to edit the score.
+        const scoreBox = document.createElement("input");
+        scoreBox.type = "number";
+        scoreBox.min = "0";
+        scoreBox.max = "100";
+        scoreBox.value = s.score;
+        scoreBox.className = "score-edit";
+        scoreBox.setAttribute("aria-label", "Score for " + s.name);
+        scoreBox.addEventListener("change", function () {
+          const newScore = toNumber(scoreBox.value);
+          const problem = checkSubject(s.name, newScore, s.credits);
+          if (problem) {
+            formMessage.textContent = problem;
+            scoreBox.value = s.score;   // put the old score back
+            return;
+          }
+          s.score = newScore;
+          formMessage.textContent = "";
+          render();
+        });
+        li.appendChild(scoreBox);
+
+        li.appendChild(el("span", "% — " + s.credits + " credits"));
+
         if (isFailing(s.score)) {
           li.classList.add("failing");
           li.appendChild(el("span", " — FAILING"));
         }
+
+        // Delete button: removes this subject.
+        const deleteButton = el("button", "Delete");
+        deleteButton.type = "button";
+        deleteButton.className = "delete";
+        deleteButton.setAttribute("aria-label", "Delete " + s.name);
+        deleteButton.addEventListener("click", function () {
+          currentStudent.subjects.splice(index, 1);
+          render();
+        });
+        li.appendChild(deleteButton);
+
         subjectList.appendChild(li);
-      }
+      });
 
       const gpa = calcGPA(currentStudent.subjects);
       gpaValue.textContent = (gpa === null) ? "—" : gpa.toFixed(2);
