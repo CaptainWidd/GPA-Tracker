@@ -45,6 +45,13 @@
       color: #b00020;
       min-height: 1.2em;
     }
+    .gpa {
+      font-size: 1.2rem;
+    }
+    .failing {
+      color: #b00020;
+      font-weight: bold;
+    }
   </style>
 </head>
 <body>
@@ -64,6 +71,7 @@
     </form>
     <p id="formMessage" class="message"></p>
 
+    <p class="gpa">GPA: <strong id="gpaValue">—</strong></p>
     <ul id="subjectList"></ul>
   </section>
 
@@ -76,6 +84,18 @@
   </section>
 
   <script>
+    // ===== Settings (change these here, nowhere else) =====
+
+    const SETTINGS = {
+      failBelow: 60,              // a score under this is FAILING
+      gradeScale: [               // score at or above "min" earns "points"
+        { min: 90, points: 4 },
+        { min: 80, points: 3 },
+        { min: 70, points: 2 },
+        { min: 60, points: 1 }
+      ]                           // anything lower earns 0
+    };
+
     // ===== Helpers =====
 
     // Safety rule: always put text on the page with this helper.
@@ -100,6 +120,35 @@
       return "";
     }
 
+    // ===== GPA =====
+
+    // Turn a % score into 4.0-scale points using the settings.
+    function scoreToPoints(score) {
+      for (const step of SETTINGS.gradeScale) {
+        if (score >= step.min) return step.points;
+      }
+      return 0;
+    }
+
+    function isFailing(score) {
+      return score < SETTINGS.failBelow;
+    }
+
+    // GPA = sum of (points × credits) ÷ total credits. No subjects gives null.
+    function calcGPA(subjects) {
+      if (subjects.length === 0) return null;   // show "—", not NaN
+      let points = 0, credits = 0;
+      for (const s of subjects) {
+        points += scoreToPoints(s.score) * s.credits;
+        credits += s.credits;
+      }
+      return points / credits;
+    }
+
+    // Self-check: runs on every page load. A message in the console means the maths broke.
+    console.assert(calcGPA([{score:55,credits:3},{score:88,credits:4}]).toFixed(2) === "1.71", "GPA test failed");
+    console.assert(calcGPA([]) === null, "GPA test failed: empty list");
+
     // ===== Data =====
     // Made-up test student only. Never put real student names or grades here.
 
@@ -121,13 +170,22 @@
     const creditsInput = document.getElementById("subjectCredits");
     const formMessage = document.getElementById("formMessage");
     const subjectList = document.getElementById("subjectList");
+    const gpaValue = document.getElementById("gpaValue");
 
-    // Redraw the subject list from the data.
+    // Redraw the subject list and GPA from the data.
     function render() {
       subjectList.replaceChildren();
       for (const s of currentStudent.subjects) {
-        subjectList.appendChild(el("li", s.name + " — " + s.score + "% — " + s.credits + " credits"));
+        const li = el("li", s.name + " — " + s.score + "% — " + s.credits + " credits");
+        if (isFailing(s.score)) {
+          li.classList.add("failing");
+          li.appendChild(el("span", " — FAILING"));
+        }
+        subjectList.appendChild(li);
       }
+
+      const gpa = calcGPA(currentStudent.subjects);
+      gpaValue.textContent = (gpa === null) ? "—" : gpa.toFixed(2);
     }
 
     subjectForm.addEventListener("submit", function (event) {
