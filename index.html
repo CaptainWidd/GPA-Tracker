@@ -4,8 +4,72 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GPA Tracker</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    section {
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      padding: 12px;
+      margin-top: 16px;
+    }
+    section h2 {
+      margin-top: 0;
+    }
+    button {
+      font-size: 1rem;
+      padding: 6px 14px;
+      cursor: pointer;
+    }
+  </style>
 </head>
 <body>
-  <h1>GPA Tracker</h1>
+  <header>
+    <h1>GPA Tracker</h1>
+    <button id="roleToggle" type="button">Student</button>
+  </header>
+
+  <section id="gradesArea">
+    <h2>Grades</h2>
+  </section>
+
+  <section id="classArea">
+    <h2>Class table</h2>
+  </section>
+
+  <section id="helpArea">
+    <h2>Help panel</h2>
+  </section>
+
+  <script>
+    // ===== Helpers =====
+
+    // Safety rule: always put text on the page with this helper.
+    // textContent shows text as plain text, so typed-in code never runs.
+    function el(tag, text) {
+      const e = document.createElement(tag);
+      e.textContent = text;
+      return e;
+    }
+
+    // ===== Student / Teacher toggle =====
+
+    let mode = "Student";
+    const roleToggle = document.getElementById("roleToggle");
+
+    roleToggle.addEventListener("click", function () {
+      mode = (mode === "Student") ? "Teacher" : "Student";
+      roleToggle.textContent = mode;
+    });
+  </script>
 </body>
 </html>
