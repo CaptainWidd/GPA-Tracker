@@ -163,12 +163,45 @@
     // ===== Data =====
     // Made-up test student only. Never put real student names or grades here.
 
-    let data = {
-      version: 1,
-      students: [
-        { id: "s1", name: "Test Student A", subjects: [] }
-      ]
-    };
+    const STORAGE_KEY = "gpaTracker.v1";
+
+    // What the page starts with when nothing is saved yet.
+    function freshData() {
+      return {
+        version: 1,
+        students: [
+          { id: "s1", name: "Test Student A", subjects: [] }
+        ]
+      };
+    }
+
+    // Save everything to the browser. localStorage only stores text,
+    // so the data is turned into text with JSON.stringify.
+    function save() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    }
+
+    // Load saved data. If there is none, or it is broken, start fresh
+    // instead of showing a blank page.
+    function load() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        const looksRight =
+          saved && Array.isArray(saved.students) && saved.students.length > 0 &&
+          saved.students.every(function (st) {
+            return Array.isArray(st.subjects) && st.subjects.every(function (s) {
+              return typeof s.name === "string" &&
+                     typeof s.score === "number" && typeof s.credits === "number";
+            });
+          });
+        if (looksRight) return saved;
+      } catch (error) {
+        console.warn("Saved data was broken, starting fresh.", error);
+      }
+      return freshData();
+    }
+
+    let data = load();
 
     // The student being edited (only one for now; the picker comes in step 7).
     let currentStudent = data.students[0];
@@ -208,6 +241,7 @@
           }
           s.score = newScore;
           formMessage.textContent = "";
+          save();
           render();
         });
         li.appendChild(scoreBox);
@@ -226,6 +260,7 @@
         deleteButton.setAttribute("aria-label", "Delete " + s.name);
         deleteButton.addEventListener("click", function () {
           currentStudent.subjects.splice(index, 1);
+          save();
           render();
         });
         li.appendChild(deleteButton);
@@ -254,8 +289,12 @@
       formMessage.textContent = "";
       subjectForm.reset();
       nameInput.focus();
+      save();
       render();
     });
+
+    // Show whatever was loaded when the page opens.
+    render();
 
     // ===== Student / Teacher toggle =====
 
