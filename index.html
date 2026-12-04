@@ -190,6 +190,11 @@
     // ===== Settings (change these here, nowhere else) =====
 
     const SETTINGS = {
+      // YouTube Data API key (step 12). Anyone can see this in the page and the
+      // public repository, so it MUST be restricted in Google Cloud Console to the
+      // YouTube Data API v3 and to this site's addresses, with a daily quota cap.
+      youtubeApiKey: "AIzaSyByDEic6Aa2RxAgOudC_bf7-cI9y6PHhcE",
+
       failBelow: 60,              // a score under this is FAILING
       gradeScale: [               // score at or above "min" earns "points"
         { min: 90, points: 4 },
@@ -209,19 +214,23 @@
       // Subject list: what to search for and one free textbook per subject.
       // The name on the left is matched to the subject name a student types
       // (capital letters don't matter). Any other subject searches its own name.
-      // (Step 13 adds a playlist ID to each one.)
+      // playlistId: the part after "list=" in a YouTube playlist address.
+      // Leave it as "" if the subject has no playlist yet.
       subjects: {
         "math": {
+          playlistId: "PL7AF1C14AF1B05894",
           searchWords: "algebra",
           textbook: { title: "OpenStax: Algebra and Trigonometry",
                       url: "https://openstax.org/details/books/algebra-and-trigonometry-2e" }
         },
         "science": {
+          playlistId: "PL8dPuuaLjXtPW_ofbxdHNciuLoTRLPMgB",
           searchWords: "biology",
           textbook: { title: "OpenStax: Biology",
                       url: "https://openstax.org/details/books/biology-2e" }
         },
         "english": {
+          playlistId: "PLSQl0a2vh4HAbVPn5Gbugtg1o5hfdzEH1",
           searchWords: "english grammar",
           textbook: { title: "OpenStax: Writing Guide with Handbook",
                       url: "https://openstax.org/details/books/writing-guide" }
