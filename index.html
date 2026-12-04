@@ -105,6 +105,9 @@
     .search-counter {
       color: #555;
     }
+    p.fallback {
+      margin-top: 0;
+    }
     ul.video-list {
       list-style: none;
       padding: 0;
@@ -576,9 +579,10 @@
       helpContent.appendChild(videoStatus);
       helpContent.appendChild(videoList);
 
+      const searchWords = (settings && settings.searchWords) || subjectName;
       const playlistId = settings ? settings.playlistId : "";
       if (playlistId) {
-        loadPlaylistVideos(playlistId, myNumber, videoStatus, videoList);
+        loadPlaylistVideos(playlistId, searchWords, myNumber, videoStatus, videoList);
       } else {
         videoStatus.textContent = "No playlist is set for this subject yet. Try the search button below.";
       }
@@ -593,8 +597,46 @@
       helpContent.appendChild(bookStatus);
       helpContent.appendChild(bookList);
 
-      const searchWords = (settings && settings.searchWords) || subjectName;
       loadBooks(searchWords, myNumber, bookStatus, bookList);
+    }
+
+    // ===== Fallbacks: plain search links when something fails =====
+    // These are ordinary links to other websites' own search pages, so they
+    // work even if the YouTube key is wrong, the quota is used up or a site is down.
+
+    function fallbackLinks(kind, words) {
+      const q = encodeURIComponent(words);
+      const p = el("p", "Try these instead: ");
+      p.className = "fallback";
+      const links = (kind === "books")
+        ? [ ["Open Library search", "https://openlibrary.org/search?q=" + q + "&has_fulltext=true"],
+            ["OpenStax free textbooks", "https://openstax.org/subjects"] ]
+        : [ ["YouTube search", "https://www.youtube.com/results?search_query=" + encodeURIComponent(words + " lesson")],
+            ["Khan Academy search", "https://www.khanacademy.org/search?page_search_query=" + q] ];
+      links.forEach(function (link, i) {
+        if (i > 0) p.appendChild(el("span", " · "));
+        p.appendChild(newTabLink(link[0], link[1]));
+      });
+      return p;
+    }
+
+    // Show a friendly message with fallback links right after a status line.
+    function showFallback(statusEl, message, kind, words) {
+      statusEl.textContent = message;
+      const next = statusEl.nextElementSibling;
+      if (next && next.classList.contains("fallback")) next.remove();   // no duplicates
+      statusEl.after(fallbackLinks(kind, words));
+    }
+
+    // Turn a YouTube problem into words a student understands.
+    function friendlyYouTubeMessage(error) {
+      const text = String(error && error.message || "").toLowerCase();
+      if (text.includes("quota")) return "YouTube's daily limit for this site has been used up. Try again tomorrow.";
+      if (text.includes("api key") || text.includes("referer") || text.includes("permission") ||
+          text.includes("forbidden") || text.includes("blocked")) {
+        return "Videos aren't working on this site right now (a setup problem). Ask your teacher.";
+      }
+      return "Couldn't reach YouTube right now. Check your connection or try again later.";
     }
 
     function hasYouTubeKey() {
@@ -788,8 +830,7 @@
         } catch (error) {
           if (myNumber !== helpRequestNumber) return;
           console.warn("YouTube search failed", error);
-          // Step 17 adds friendlier fallback links here.
-          status.textContent = "Couldn't search YouTube right now. Try again later.";
+          showFallback(status, friendlyYouTubeMessage(error), "videos", words.replace(/ lesson$/, ""));
         } finally {
           if (myNumber === helpRequestNumber) updateButton();
         }
@@ -799,13 +840,16 @@
       helpContent.appendChild(status);
       helpContent.appendChild(results);
       updateButton();
-      if (!hasYouTubeKey()) status.textContent = "Search isn't set up yet (no YouTube key in the settings).";
+      if (!hasYouTubeKey()) {
+        showFallback(status, "Search isn't set up yet (no YouTube key in the settings).",
+                     "videos", words.replace(/ lesson$/, ""));
+      }
     }
 
     // Ask YouTube for up to 5 videos from a playlist (costs 1 quota unit).
-    async function loadPlaylistVideos(playlistId, myNumber, statusEl, listEl) {
+    async function loadPlaylistVideos(playlistId, words, myNumber, statusEl, listEl) {
       if (!hasYouTubeKey()) {
-        statusEl.textContent = "Videos aren't set up yet (no YouTube key in the settings).";
+        showFallback(statusEl, "Videos aren't set up yet (no YouTube key in the settings).", "videos", words);
         return;
       }
 
@@ -855,8 +899,7 @@
       } catch (error) {
         if (myNumber !== helpRequestNumber) return;
         console.warn("Playlist videos failed", error);
-        // Step 17 adds friendlier fallback links here.
-        statusEl.textContent = "Couldn't load videos right now. Try again later.";
+        showFallback(statusEl, friendlyYouTubeMessage(error), "videos", words);
       }
     }
 
@@ -893,8 +936,7 @@
       } catch (error) {
         if (myNumber !== helpRequestNumber) return;
         console.warn("Book search failed", error);
-        // Step 17 adds friendlier fallback links here.
-        statusEl.textContent = "Open Library isn't answering right now. Try again later.";
+        showFallback(statusEl, "Open Library isn't answering right now. Try again later.", "books", searchWords);
       }
     }
 
