@@ -233,6 +233,10 @@
       // so each student gets only this many per day.
       searchLimitPerDay: 2,
 
+      // How many days to reuse saved video results before asking YouTube again.
+      // YouTube's rules don't allow keeping them longer than 30 days.
+      cacheDays: 7,
+
       failBelow: 60,              // a score under this is FAILING
       gradeScale: [               // score at or above "min" earns "points"
         { min: 90, points: 4 },
@@ -627,6 +631,55 @@
       return new DOMParser().parseFromString(text, "text/html").documentElement.textContent;
     }
 
+    // ===== Saved video results =====
+    // Saved in the browser as { "playlist:PL…": { savedAt, videos }, "search:algebra lesson": {…} }.
+    // Opening the same subject again reuses them, so it costs no quota.
+    // Each video is kept small: { id, title, thumbnails }.
+
+    const VIDEO_CACHE_KEY = "gpaTracker.v1.videoCache";
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
+    function loadVideoCache() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(VIDEO_CACHE_KEY));
+        if (saved && typeof saved === "object" && !Array.isArray(saved)) return saved;
+      } catch (error) {
+        // broken: start empty
+      }
+      return {};
+    }
+
+    function isFresh(entry) {
+      return entry && typeof entry.savedAt === "number" && Array.isArray(entry.videos) &&
+             (Date.now() - entry.savedAt) < SETTINGS.cacheDays * DAY_MS;
+    }
+
+    // Saved videos for this key, or null if there are none or they're too old.
+    function readVideoCache(key) {
+      const entry = loadVideoCache()[key];
+      return isFresh(entry) ? entry.videos : null;
+    }
+
+    function writeVideoCache(key, videos) {
+      const cache = loadVideoCache();
+      for (const k of Object.keys(cache)) {
+        if (!isFresh(cache[k])) delete cache[k];   // tidy away old results
+      }
+      cache[key] = { savedAt: Date.now(), videos: videos };
+      try {
+        localStorage.setItem(VIDEO_CACHE_KEY, JSON.stringify(cache));
+      } catch (error) {
+        console.warn("Couldn't save video results", error);   // storage full: just don't save
+      }
+    }
+
+    // Keep only what the page needs from a YouTube thumbnail list.
+    function smallThumbs(thumbnails) {
+      const t = thumbnails || {};
+      const pick = t.medium || t.default;
+      return pick && pick.url ? { medium: { url: pick.url } } : {};
+    }
+
     // ===== Daily search limit =====
     // Saved in the browser as { date: "2026-12-04", counts: { studentId: 1 } }.
     // A new date means a new day, so every count starts again at 0.
@@ -681,13 +734,29 @@
       const results = document.createElement("ul");
       results.className = "video-list";
 
+      const cacheKey = "search:" + words.toLowerCase();
+
       function updateButton() {
         const left = searchesLeft(student.id);
         counter.textContent = left + " of " + SETTINGS.searchLimitPerDay + " searches left today";
-        button.disabled = (left === 0) || !hasYouTubeKey();
+        // Saved results can always be shown, even with 0 searches left.
+        button.disabled = !hasYouTubeKey() || (left === 0 && !readVideoCache(cacheKey));
+      }
+
+      function show(videos, note) {
+        results.replaceChildren();
+        status.textContent = videos.length ? note : "No videos found.";
+        for (const v of videos) addVideo(results, v.id, v.title, v.thumbnails, "");
       }
 
       button.addEventListener("click", async function () {
+        // Saved results from an earlier search? Show them: free, and no search used.
+        const saved = readVideoCache(cacheKey);
+        if (saved) {
+          show(saved, "Saved results from an earlier search (no search used).");
+          updateButton();
+          return;
+        }
         if (searchesLeft(student.id) === 0) { updateButton(); return; }
         button.disabled = true;                 // no double clicks while waiting
         status.textContent = "Searching…";
@@ -706,15 +775,16 @@
             throw new Error("YouTube said: " + reason);
           }
           useOneSearch(student.id);             // only count searches that worked
-          if (myNumber !== helpRequestNumber) return;   // panel moved on
 
           const videos = (result.items || []).filter(function (item) {
             return item.id && item.id.videoId && item.snippet;
+          }).map(function (item) {
+            return { id: item.id.videoId, title: decodeEntities(item.snippet.title),
+                     thumbnails: smallThumbs(item.snippet.thumbnails) };
           });
-          status.textContent = videos.length ? "" : "No videos found.";
-          for (const item of videos) {
-            addVideo(results, item.id.videoId, decodeEntities(item.snippet.title), item.snippet.thumbnails, "");
-          }
+          writeVideoCache(cacheKey, videos);    // save even if the panel moved on
+          if (myNumber !== helpRequestNumber) return;   // panel moved on
+          show(videos, "");
         } catch (error) {
           if (myNumber !== helpRequestNumber) return;
           console.warn("YouTube search failed", error);
@@ -739,6 +809,23 @@
         return;
       }
 
+      function show(videos) {
+        if (videos.length === 0) {
+          statusEl.textContent = "This playlist has no videos to show.";
+          return;
+        }
+        statusEl.textContent = "";
+        for (const v of videos) addVideo(listEl, v.id, v.title, v.thumbnails, playlistId);
+      }
+
+      // Saved results from an earlier click? Use them: no request, no quota.
+      const cacheKey = "playlist:" + playlistId;
+      const saved = readVideoCache(cacheKey);
+      if (saved) {
+        show(saved);
+        return;
+      }
+
       const url = "https://www.googleapis.com/youtube/v3/playlistItems" +
         "?part=snippet&maxResults=5" +
         "&playlistId=" + encodeURIComponent(playlistId) +
@@ -747,28 +834,24 @@
       try {
         const response = await fetchWithTimeout(url, TIMEOUT_MS);
         const result = await response.json();
-        if (myNumber !== helpRequestNumber) return;   // a newer click took over
         if (!response.ok) {
           const reason = (result.error && result.error.message) || ("status " + response.status);
           throw new Error("YouTube said: " + reason);
         }
 
-        // Skip videos that were deleted or made private.
+        // Skip videos that were deleted or made private, and keep only what we need.
         const videos = (result.items || []).filter(function (item) {
           const s = item.snippet;
           return s && s.resourceId && s.resourceId.videoId &&
                  s.title !== "Deleted video" && s.title !== "Private video";
-        });
-        if (videos.length === 0) {
-          statusEl.textContent = "This playlist has no videos to show.";
-          return;
-        }
-
-        statusEl.textContent = "";
-        for (const item of videos) {
+        }).map(function (item) {
           const s = item.snippet;
-          addVideo(listEl, s.resourceId.videoId, s.title, s.thumbnails, playlistId);
-        }
+          return { id: s.resourceId.videoId, title: s.title, thumbnails: smallThumbs(s.thumbnails) };
+        });
+
+        writeVideoCache(cacheKey, videos);              // save even if the panel moved on
+        if (myNumber !== helpRequestNumber) return;    // a newer click took over
+        show(videos);
       } catch (error) {
         if (myNumber !== helpRequestNumber) return;
         console.warn("Playlist videos failed", error);
