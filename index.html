@@ -63,6 +63,19 @@
       padding: 2px 8px;
       margin-left: 8px;
     }
+    .student-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    select {
+      font-size: 1rem;
+      padding: 4px;
+    }
+    #studentNameInput {
+      width: 10em;
+    }
   </style>
 </head>
 <body>
@@ -73,6 +86,15 @@
 
   <section id="gradesArea">
     <h2>Grades</h2>
+
+    <div class="student-bar">
+      <label>Student <select id="studentPicker"></select></label>
+      <input id="studentNameInput" type="text" placeholder="Student name" aria-label="Student name">
+      <button id="addStudentButton" type="button">Add student</button>
+      <button id="renameStudentButton" type="button">Rename</button>
+      <button id="deleteStudentButton" type="button">Delete student</button>
+    </div>
+    <p id="studentMessage" class="message"></p>
 
     <form id="subjectForm" novalidate>
       <label>Subject <input id="subjectName" type="text"></label>
@@ -203,8 +225,9 @@
 
     let data = load();
 
-    // The student being edited (only one for now; the picker comes in step 7).
-    let currentStudent = data.students[0];
+    // The student being edited: the one saved as picked, or else the first.
+    let currentStudent =
+      data.students.find(function (st) { return st.id === data.selectedId; }) || data.students[0];
 
     // ===== Subjects =====
 
@@ -293,7 +316,91 @@
       render();
     });
 
+    // ===== Student picker =====
+
+    const studentPicker = document.getElementById("studentPicker");
+    const studentNameInput = document.getElementById("studentNameInput");
+    const studentMessage = document.getElementById("studentMessage");
+
+    // Checks for a student name. Empty text means OK.
+    // "ignore" is the student being renamed, so keeping the same name is allowed.
+    function checkStudentName(name, ignore) {
+      if (!name) return "Enter a student name";
+      if (name.length > 40) return "Name must be 40 characters or fewer";
+      const taken = data.students.some(function (st) {
+        return st !== ignore && st.name.toLowerCase() === name.toLowerCase();
+      });
+      if (taken) return "There is already a student called " + name;
+      return "";
+    }
+
+    // Fill the drop-down from the data, with the current student picked.
+    function renderPicker() {
+      studentPicker.replaceChildren();
+      for (const st of data.students) {
+        const option = el("option", st.name);
+        option.value = st.id;
+        studentPicker.appendChild(option);
+      }
+      studentPicker.value = currentStudent.id;
+    }
+
+    // Switch to another student and remember the choice.
+    function selectStudent(student) {
+      currentStudent = student;
+      data.selectedId = student.id;
+      save();
+      renderPicker();
+      render();
+    }
+
+    studentPicker.addEventListener("change", function () {
+      const picked = data.students.find(function (st) { return st.id === studentPicker.value; });
+      if (picked) selectStudent(picked);
+      studentMessage.textContent = "";
+    });
+
+    document.getElementById("addStudentButton").addEventListener("click", function () {
+      const name = studentNameInput.value.trim();
+      const problem = checkStudentName(name, null);
+      if (problem) {
+        studentMessage.textContent = problem;
+        return;
+      }
+      const student = { id: "s" + Date.now(), name: name, subjects: [] };
+      data.students.push(student);
+      studentNameInput.value = "";
+      studentMessage.textContent = "";
+      selectStudent(student);
+    });
+
+    document.getElementById("renameStudentButton").addEventListener("click", function () {
+      const name = studentNameInput.value.trim();
+      const problem = checkStudentName(name, currentStudent);
+      if (problem) {
+        studentMessage.textContent = problem;
+        return;
+      }
+      currentStudent.name = name;
+      studentNameInput.value = "";
+      studentMessage.textContent = "";
+      save();
+      renderPicker();
+    });
+
+    document.getElementById("deleteStudentButton").addEventListener("click", function () {
+      if (data.students.length === 1) {
+        studentMessage.textContent = "You need at least one student";
+        return;
+      }
+      if (!confirm("Delete " + currentStudent.name + " and all their subjects?")) return;
+      data.students = data.students.filter(function (st) { return st !== currentStudent; });
+      studentMessage.textContent = "";
+      selectStudent(data.students[0]);
+    });
+
     // Show whatever was loaded when the page opens.
+    renderPicker();
     render();
 
     // ===== Student / Teacher toggle =====
