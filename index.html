@@ -95,6 +95,30 @@
     #helpContent h4 {
       margin: 12px 0 4px;
     }
+    ul.video-list {
+      list-style: none;
+      padding: 0;
+    }
+    ul.video-list li {
+      margin-bottom: 8px;
+    }
+    ul.video-list a {
+      display: flex;
+      flex-wrap: wrap;            /* on a phone the title drops under the picture */
+      gap: 4px 10px;
+      align-items: center;
+    }
+    ul.video-list a span {
+      flex: 1 1 12em;
+      min-width: 0;
+    }
+    ul.video-list img {
+      width: 160px;
+      height: 90px;
+      object-fit: cover;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
     details {
       margin-top: 24px;
       color: #555;
@@ -498,8 +522,23 @@
       return a;
     }
 
+    // fetch, but give up after "ms" milliseconds so the panel can't
+    // sit on "Loading…" forever when a website doesn't answer.
+    async function fetchWithTimeout(url, ms) {
+      const controller = new AbortController();
+      const timer = setTimeout(function () { controller.abort(); }, ms);
+      try {
+        return await fetch(url, { signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    const TIMEOUT_MS = 10000;   // 10 seconds
+
     function showHelp(subjectName) {
       const settings = subjectSettings(subjectName);
+      const myNumber = ++helpRequestNumber;   // this click's number
       helpIntro.hidden = true;
       helpContent.replaceChildren();
       helpContent.appendChild(el("h3", "Help with " + subjectName));
@@ -511,6 +550,21 @@
         helpContent.appendChild(p);
       }
 
+      // Videos from the subject's YouTube playlist.
+      helpContent.appendChild(el("h4", "Videos (YouTube playlist)"));
+      const videoStatus = el("p", "Loading…");
+      const videoList = document.createElement("ul");
+      videoList.className = "video-list";
+      helpContent.appendChild(videoStatus);
+      helpContent.appendChild(videoList);
+
+      const playlistId = settings ? settings.playlistId : "";
+      if (playlistId) {
+        loadPlaylistVideos(playlistId, myNumber, videoStatus, videoList);
+      } else {
+        videoStatus.textContent = "No playlist is set for this subject yet.";
+      }
+
       // Books from Open Library.
       helpContent.appendChild(el("h4", "Books (Open Library)"));
       const bookStatus = el("p", "Loading…");
@@ -519,19 +573,81 @@
       helpContent.appendChild(bookList);
 
       const searchWords = (settings && settings.searchWords) || subjectName;
-      loadBooks(searchWords, bookStatus, bookList);
+      loadBooks(searchWords, myNumber, bookStatus, bookList);
+    }
+
+    // Ask YouTube for up to 5 videos from a playlist (costs 1 quota unit).
+    async function loadPlaylistVideos(playlistId, myNumber, statusEl, listEl) {
+      if (!SETTINGS.youtubeApiKey || SETTINGS.youtubeApiKey === "PASTE-KEY-HERE") {
+        statusEl.textContent = "Videos aren't set up yet (no YouTube key in the settings).";
+        return;
+      }
+
+      const url = "https://www.googleapis.com/youtube/v3/playlistItems" +
+        "?part=snippet&maxResults=5" +
+        "&playlistId=" + encodeURIComponent(playlistId) +
+        "&key=" + encodeURIComponent(SETTINGS.youtubeApiKey);
+
+      try {
+        const response = await fetchWithTimeout(url, TIMEOUT_MS);
+        const result = await response.json();
+        if (myNumber !== helpRequestNumber) return;   // a newer click took over
+        if (!response.ok) {
+          const reason = (result.error && result.error.message) || ("status " + response.status);
+          throw new Error("YouTube said: " + reason);
+        }
+
+        // Skip videos that were deleted or made private.
+        const videos = (result.items || []).filter(function (item) {
+          const s = item.snippet;
+          return s && s.resourceId && s.resourceId.videoId &&
+                 s.title !== "Deleted video" && s.title !== "Private video";
+        });
+        if (videos.length === 0) {
+          statusEl.textContent = "This playlist has no videos to show.";
+          return;
+        }
+
+        statusEl.textContent = "";
+        for (const item of videos) {
+          const s = item.snippet;
+          const videoUrl = "https://www.youtube.com/watch?v=" +
+            encodeURIComponent(s.resourceId.videoId) + "&list=" + encodeURIComponent(playlistId);
+
+          const li = document.createElement("li");
+          const link = newTabLink("", videoUrl);
+
+          // Thumbnail picture (only from YouTube's own image server).
+          const thumbs = s.thumbnails || {};
+          const thumb = thumbs.medium || thumbs.default;
+          if (thumb && thumb.url.startsWith("https://i.ytimg.com/")) {
+            const img = document.createElement("img");
+            img.src = thumb.url;
+            img.alt = "";
+            img.loading = "lazy";
+            link.appendChild(img);
+          }
+          link.appendChild(el("span", s.title));
+          li.appendChild(link);
+          listEl.appendChild(li);
+        }
+      } catch (error) {
+        if (myNumber !== helpRequestNumber) return;
+        console.warn("Playlist videos failed", error);
+        // Step 17 adds friendlier fallback links here.
+        statusEl.textContent = "Couldn't load videos right now. Try again later.";
+      }
     }
 
     // Ask Open Library for 5 books that can be read online.
     // fetch is ASYNC: the results arrive later, so we "await" them.
-    async function loadBooks(searchWords, statusEl, listEl) {
-      const myNumber = ++helpRequestNumber;
+    async function loadBooks(searchWords, myNumber, statusEl, listEl) {
       const url = "https://openlibrary.org/search.json" +
         "?q=" + encodeURIComponent(searchWords) +
         "&has_fulltext=true&limit=5&fields=key,title,author_name";
 
       try {
-        const response = await fetch(url);
+        const response = await fetchWithTimeout(url, TIMEOUT_MS);
         if (!response.ok) throw new Error("Open Library answered " + response.status);
         const result = await response.json();
         if (myNumber !== helpRequestNumber) return;   // a newer click took over
@@ -557,7 +673,7 @@
         if (myNumber !== helpRequestNumber) return;
         console.warn("Book search failed", error);
         // Step 17 adds friendlier fallback links here.
-        statusEl.textContent = "Couldn't load books right now. Check your internet and try again.";
+        statusEl.textContent = "Open Library isn't answering right now. Try again later.";
       }
     }
 
