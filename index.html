@@ -95,6 +95,16 @@
     #helpContent h4 {
       margin: 12px 0 4px;
     }
+    .search-box {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-top: 8px;
+    }
+    .search-counter {
+      color: #555;
+    }
     ul.video-list {
       list-style: none;
       padding: 0;
@@ -218,6 +228,10 @@
       // public repository, so it MUST be restricted in Google Cloud Console to the
       // YouTube Data API v3 and to this site's addresses, with a daily quota cap.
       youtubeApiKey: "AIzaSyByDEic6Aa2RxAgOudC_bf7-cI9y6PHhcE",
+
+      // Real YouTube searches cost 100 quota units each (a playlist costs 1),
+      // so each student gets only this many per day.
+      searchLimitPerDay: 2,
 
       failBelow: 60,              // a score under this is FAILING
       gradeScale: [               // score at or above "min" earns "points"
@@ -562,8 +576,11 @@
       if (playlistId) {
         loadPlaylistVideos(playlistId, myNumber, videoStatus, videoList);
       } else {
-        videoStatus.textContent = "No playlist is set for this subject yet.";
+        videoStatus.textContent = "No playlist is set for this subject yet. Try the search button below.";
       }
+
+      // Real YouTube search, limited per student per day.
+      addSearchSection(subjectName, settings, myNumber);
 
       // Books from Open Library.
       helpContent.appendChild(el("h4", "Books (Open Library)"));
@@ -576,9 +593,148 @@
       loadBooks(searchWords, myNumber, bookStatus, bookList);
     }
 
+    function hasYouTubeKey() {
+      return Boolean(SETTINGS.youtubeApiKey) && SETTINGS.youtubeApiKey !== "PASTE-KEY-HERE";
+    }
+
+    // Add one video (thumbnail + title, opening in a new tab) to a list.
+    // playlistId is optional: if given, the video opens inside that playlist.
+    function addVideo(listEl, videoId, title, thumbnails, playlistId) {
+      let videoUrl = "https://www.youtube.com/watch?v=" + encodeURIComponent(videoId);
+      if (playlistId) videoUrl += "&list=" + encodeURIComponent(playlistId);
+
+      const li = document.createElement("li");
+      const link = newTabLink("", videoUrl);
+
+      // Thumbnail picture (only from YouTube's own image server).
+      const thumbs = thumbnails || {};
+      const thumb = thumbs.medium || thumbs.default;
+      if (thumb && thumb.url.startsWith("https://i.ytimg.com/")) {
+        const img = document.createElement("img");
+        img.src = thumb.url;
+        img.alt = "";
+        img.loading = "lazy";
+        link.appendChild(img);
+      }
+      link.appendChild(el("span", title));
+      li.appendChild(link);
+      listEl.appendChild(li);
+    }
+
+    // YouTube's search sends titles with symbols coded, e.g. "&" as "&amp;".
+    // DOMParser turns them back into normal text without running anything.
+    function decodeEntities(text) {
+      return new DOMParser().parseFromString(text, "text/html").documentElement.textContent;
+    }
+
+    // ===== Daily search limit =====
+    // Saved in the browser as { date: "2026-12-04", counts: { studentId: 1 } }.
+    // A new date means a new day, so every count starts again at 0.
+    // (Clearing site data resets it too: Phase 2 moves it online.)
+
+    const SEARCH_KEY = "gpaTracker.v1.searches";
+
+    function todayText() {
+      const d = new Date();
+      return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") +
+             "-" + String(d.getDate()).padStart(2, "0");
+    }
+
+    function loadSearchCounts() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(SEARCH_KEY));
+        if (saved && saved.date === todayText() && saved.counts && typeof saved.counts === "object") {
+          return saved;
+        }
+      } catch (error) {
+        // broken or missing: start the day fresh
+      }
+      return { date: todayText(), counts: {} };
+    }
+
+    function searchesLeft(studentId) {
+      const used = Number(loadSearchCounts().counts[studentId]) || 0;
+      return Math.max(0, SETTINGS.searchLimitPerDay - used);
+    }
+
+    function useOneSearch(studentId) {
+      const saved = loadSearchCounts();
+      saved.counts[studentId] = (Number(saved.counts[studentId]) || 0) + 1;
+      localStorage.setItem(SEARCH_KEY, JSON.stringify(saved));
+    }
+
+    // Build the "Search YouTube for more" part of the help panel.
+    function addSearchSection(subjectName, settings, myNumber) {
+      const student = currentStudent;   // the search is counted for this student
+      const words = ((settings && settings.searchWords) || subjectName) + " lesson";
+
+      const box = document.createElement("div");
+      box.className = "search-box";
+      const button = el("button", "Search YouTube for more");
+      button.type = "button";
+      const counter = el("span", "");
+      counter.className = "search-counter";
+      box.appendChild(button);
+      box.appendChild(counter);
+
+      const status = el("p", "");
+      const results = document.createElement("ul");
+      results.className = "video-list";
+
+      function updateButton() {
+        const left = searchesLeft(student.id);
+        counter.textContent = left + " of " + SETTINGS.searchLimitPerDay + " searches left today";
+        button.disabled = (left === 0) || !hasYouTubeKey();
+      }
+
+      button.addEventListener("click", async function () {
+        if (searchesLeft(student.id) === 0) { updateButton(); return; }
+        button.disabled = true;                 // no double clicks while waiting
+        status.textContent = "Searching…";
+        results.replaceChildren();
+
+        const url = "https://www.googleapis.com/youtube/v3/search" +
+          "?part=snippet&type=video&safeSearch=strict&maxResults=5" +
+          "&q=" + encodeURIComponent(words) +
+          "&key=" + encodeURIComponent(SETTINGS.youtubeApiKey);
+
+        try {
+          const response = await fetchWithTimeout(url, TIMEOUT_MS);
+          const result = await response.json();
+          if (!response.ok) {
+            const reason = (result.error && result.error.message) || ("status " + response.status);
+            throw new Error("YouTube said: " + reason);
+          }
+          useOneSearch(student.id);             // only count searches that worked
+          if (myNumber !== helpRequestNumber) return;   // panel moved on
+
+          const videos = (result.items || []).filter(function (item) {
+            return item.id && item.id.videoId && item.snippet;
+          });
+          status.textContent = videos.length ? "" : "No videos found.";
+          for (const item of videos) {
+            addVideo(results, item.id.videoId, decodeEntities(item.snippet.title), item.snippet.thumbnails, "");
+          }
+        } catch (error) {
+          if (myNumber !== helpRequestNumber) return;
+          console.warn("YouTube search failed", error);
+          // Step 17 adds friendlier fallback links here.
+          status.textContent = "Couldn't search YouTube right now. Try again later.";
+        } finally {
+          if (myNumber === helpRequestNumber) updateButton();
+        }
+      });
+
+      helpContent.appendChild(box);
+      helpContent.appendChild(status);
+      helpContent.appendChild(results);
+      updateButton();
+      if (!hasYouTubeKey()) status.textContent = "Search isn't set up yet (no YouTube key in the settings).";
+    }
+
     // Ask YouTube for up to 5 videos from a playlist (costs 1 quota unit).
     async function loadPlaylistVideos(playlistId, myNumber, statusEl, listEl) {
-      if (!SETTINGS.youtubeApiKey || SETTINGS.youtubeApiKey === "PASTE-KEY-HERE") {
+      if (!hasYouTubeKey()) {
         statusEl.textContent = "Videos aren't set up yet (no YouTube key in the settings).";
         return;
       }
@@ -611,25 +767,7 @@
         statusEl.textContent = "";
         for (const item of videos) {
           const s = item.snippet;
-          const videoUrl = "https://www.youtube.com/watch?v=" +
-            encodeURIComponent(s.resourceId.videoId) + "&list=" + encodeURIComponent(playlistId);
-
-          const li = document.createElement("li");
-          const link = newTabLink("", videoUrl);
-
-          // Thumbnail picture (only from YouTube's own image server).
-          const thumbs = s.thumbnails || {};
-          const thumb = thumbs.medium || thumbs.default;
-          if (thumb && thumb.url.startsWith("https://i.ytimg.com/")) {
-            const img = document.createElement("img");
-            img.src = thumb.url;
-            img.alt = "";
-            img.loading = "lazy";
-            link.appendChild(img);
-          }
-          link.appendChild(el("span", s.title));
-          li.appendChild(link);
-          listEl.appendChild(li);
+          addVideo(listEl, s.resourceId.videoId, s.title, s.thumbnails, playlistId);
         }
       } catch (error) {
         if (myNumber !== helpRequestNumber) return;
