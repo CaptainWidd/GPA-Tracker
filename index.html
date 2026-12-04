@@ -80,6 +80,15 @@
       border-collapse: collapse;
       width: 100%;
     }
+    details {
+      margin-top: 24px;
+      color: #555;
+    }
+    input.hash-output {
+      width: 100%;
+      font-family: monospace;
+      font-size: 0.85rem;
+    }
     th, td {
       text-align: left;
       padding: 6px 8px;
@@ -148,6 +157,18 @@
     <h2>Help panel</h2>
   </section>
 
+  <details id="setupArea">
+    <summary>Setup: make a passcode hash</summary>
+    <p>Type a new teacher passcode (10+ characters, made just for this page).
+       Copy the hash into the teacher list in the settings. The passcode itself is never saved.</p>
+    <form id="hashForm" novalidate>
+      <label>New passcode <input id="newPasscodeInput" type="password" autocomplete="new-password"></label>
+      <button type="submit">Make hash</button>
+    </form>
+    <p id="hashMessage" class="message"></p>
+    <label>Hash <input id="hashOutput" type="text" readonly class="hash-output"></label>
+  </details>
+
   <script>
     // ===== Settings (change these here, nowhere else) =====
 
@@ -160,12 +181,12 @@
         { min: 60, points: 1 }
       ],                          // anything lower earns 0
 
-      // Teacher list: one line per teacher.
-      // TEST ONLY: this passcode is visible to anyone who views the page or the
-      // public repository. Step 10 replaces it with a hash of a NEW passcode.
-      // Never put a real school, email or personal password here.
+      // Teacher list: one line per teacher, with the SHA-256 HASH of their
+      // passcode, never the passcode itself. Make a hash with the
+      // "Make a passcode hash" box at the bottom of the page, then paste it here.
+      // Use 10+ characters, made just for this page (never a real password).
       teachers: [
-        { id: "teacher1", passcode: "practice-only-123" }
+        { id: "teacher1", passcodeHash: "PASTE-HASH-HERE" }
       ]
     };
 
@@ -177,6 +198,21 @@
       const e = document.createElement(tag);
       e.textContent = text;
       return e;
+    }
+
+    // Hashing only works on a secure page: http://localhost or https://.
+    function canHash() {
+      return Boolean(window.crypto && window.crypto.subtle);
+    }
+
+    // Turn text into its SHA-256 hash, written as 64 hex characters.
+    // This is ASYNC: the answer arrives later, so callers must "await" it.
+    async function sha256Hex(text) {
+      const bytes = new TextEncoder().encode(text);
+      const hashBuffer = await crypto.subtle.digest("SHA-256", bytes);
+      return Array.from(new Uint8Array(hashBuffer))
+        .map(function (b) { return b.toString(16).padStart(2, "0"); })
+        .join("");
     }
 
     // Turn form text into a number. An empty box becomes NaN (not a number),
@@ -507,16 +543,25 @@
       signInArea.hidden = true;
     });
 
-    signInForm.addEventListener("submit", function (event) {
+    signInForm.addEventListener("submit", async function (event) {
       event.preventDefault();
       const id = teacherIdInput.value.trim();
       const passcode = passcodeInput.value;
+      passcodeInput.value = "";   // never leave a passcode sitting in the box
+
+      if (!canHash()) {
+        signInMessage.textContent = "Sign-in needs a secure page: open it with Live Server or the https:// site";
+        return;
+      }
+
+      // Hash what was typed, WAIT for the answer, then compare hashes.
+      signInMessage.textContent = "Checking…";
+      const typedHash = await sha256Hex(passcode);
 
       const match = SETTINGS.teachers.find(function (t) {
-        return t.id === id && t.passcode === passcode;
+        return t.id === id && t.passcodeHash === typedHash;
       });
 
-      passcodeInput.value = "";   // never leave a passcode sitting in the box
       if (!match) {
         // Don't say which part was wrong: that would help someone guess.
         signInMessage.textContent = "Wrong teacher ID or passcode";
@@ -536,6 +581,33 @@
     });
 
     showMode();
+
+    // ===== Setup: make a passcode hash =====
+
+    const hashForm = document.getElementById("hashForm");
+    const newPasscodeInput = document.getElementById("newPasscodeInput");
+    const hashMessage = document.getElementById("hashMessage");
+    const hashOutput = document.getElementById("hashOutput");
+
+    hashForm.addEventListener("submit", async function (event) {
+      event.preventDefault();
+      const passcode = newPasscodeInput.value;
+      newPasscodeInput.value = "";
+      hashOutput.value = "";
+
+      if (passcode.length < 10) {
+        hashMessage.textContent = "Use at least 10 characters";
+        return;
+      }
+      if (!canHash()) {
+        hashMessage.textContent = "Hashing needs a secure page: open it with Live Server or the https:// site";
+        return;
+      }
+
+      hashOutput.value = await sha256Hex(passcode);
+      hashMessage.textContent = "";
+      hashOutput.select();   // ready to copy with Ctrl+C
+    });
   </script>
 </body>
 </html>
