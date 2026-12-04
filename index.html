@@ -90,8 +90,25 @@
 <body>
   <header>
     <h1>GPA Tracker</h1>
-    <button id="roleToggle" type="button">Student</button>
+    <div>
+      <button id="roleToggle" type="button">Student</button>
+      <span id="signedInBar" hidden>
+        <span id="signedInText"></span>
+        <button id="signOutButton" type="button">Sign out</button>
+      </span>
+    </div>
   </header>
+
+  <section id="signInArea" hidden>
+    <h2>Teacher sign-in</h2>
+    <form id="signInForm" novalidate>
+      <label>Teacher ID <input id="teacherIdInput" type="text" autocomplete="username"></label>
+      <label>Passcode <input id="passcodeInput" type="password" autocomplete="current-password"></label>
+      <button type="submit">Sign in</button>
+      <button id="cancelSignInButton" type="button">Cancel</button>
+    </form>
+    <p id="signInMessage" class="message"></p>
+  </section>
 
   <section id="gradesArea">
     <h2>Grades</h2>
@@ -141,7 +158,15 @@
         { min: 80, points: 3 },
         { min: 70, points: 2 },
         { min: 60, points: 1 }
-      ]                           // anything lower earns 0
+      ],                          // anything lower earns 0
+
+      // Teacher list: one line per teacher.
+      // TEST ONLY: this passcode is visible to anyone who views the page or the
+      // public repository. Step 10 replaces it with a hash of a NEW passcode.
+      // Never put a real school, email or personal password here.
+      teachers: [
+        { id: "teacher1", passcode: "practice-only-123" }
+      ]
     };
 
     // ===== Helpers =====
@@ -445,16 +470,72 @@
 
     // ===== Student / Teacher toggle =====
 
-    let mode = "Student";
-    const roleToggle = document.getElementById("roleToggle");
+    // Who is signed in. A normal variable, NOT localStorage,
+    // so refreshing the page always signs the teacher out.
+    let signedInTeacher = null;
 
+    const roleToggle = document.getElementById("roleToggle");
+    const signedInBar = document.getElementById("signedInBar");
+    const signedInText = document.getElementById("signedInText");
+    const signInArea = document.getElementById("signInArea");
+    const signInForm = document.getElementById("signInForm");
+    const teacherIdInput = document.getElementById("teacherIdInput");
+    const passcodeInput = document.getElementById("passcodeInput");
+    const signInMessage = document.getElementById("signInMessage");
+
+    // Show the right things for Student or Teacher mode.
+    function showMode() {
+      const isTeacher = (signedInTeacher !== null);
+      roleToggle.hidden = isTeacher;
+      roleToggle.textContent = "Student";
+      signedInBar.hidden = !isTeacher;
+      signedInText.textContent = isTeacher ? "Signed in as " + signedInTeacher : "";
+      // The class table shows every student, so only a signed-in teacher sees it.
+      classArea.hidden = !isTeacher;
+    }
+
+    // Clicking the toggle in Student mode opens the sign-in box.
     roleToggle.addEventListener("click", function () {
-      mode = (mode === "Student") ? "Teacher" : "Student";
-      roleToggle.textContent = mode;
-      // The class table shows every student, so only Teacher mode sees it.
-      // (Step 9 puts a teacher sign-in in front of this.)
-      classArea.hidden = (mode !== "Teacher");
+      signInArea.hidden = false;
+      signInMessage.textContent = "";
+      teacherIdInput.focus();
     });
+
+    document.getElementById("cancelSignInButton").addEventListener("click", function () {
+      signInForm.reset();
+      signInMessage.textContent = "";
+      signInArea.hidden = true;
+    });
+
+    signInForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      const id = teacherIdInput.value.trim();
+      const passcode = passcodeInput.value;
+
+      const match = SETTINGS.teachers.find(function (t) {
+        return t.id === id && t.passcode === passcode;
+      });
+
+      passcodeInput.value = "";   // never leave a passcode sitting in the box
+      if (!match) {
+        // Don't say which part was wrong: that would help someone guess.
+        signInMessage.textContent = "Wrong teacher ID or passcode";
+        return;
+      }
+
+      signedInTeacher = match.id;
+      signInForm.reset();
+      signInMessage.textContent = "";
+      signInArea.hidden = true;
+      showMode();
+    });
+
+    document.getElementById("signOutButton").addEventListener("click", function () {
+      signedInTeacher = null;
+      showMode();
+    });
+
+    showMode();
   </script>
 </body>
 </html>
