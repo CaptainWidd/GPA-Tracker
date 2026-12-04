@@ -80,6 +80,21 @@
       border-collapse: collapse;
       width: 100%;
     }
+    button.link-button {
+      background: none;
+      border: none;
+      padding: 0;
+      font: inherit;
+      color: inherit;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+    #helpContent h3 {
+      margin-bottom: 4px;
+    }
+    #helpContent h4 {
+      margin: 12px 0 4px;
+    }
     details {
       margin-top: 24px;
       color: #555;
@@ -155,6 +170,8 @@
 
   <section id="helpArea">
     <h2>Help panel</h2>
+    <p id="helpIntro">Click a red FAILING subject to get free help for it.</p>
+    <div id="helpContent"></div>
   </section>
 
   <details id="setupArea">
@@ -187,7 +204,29 @@
       // Use 10+ characters, made just for this page (never a real password).
       teachers: [
         { id: "teacher1", passcodeHash: "PASTE-HASH-HERE" }
-      ]
+      ],
+
+      // Subject list: what to search for and one free textbook per subject.
+      // The name on the left is matched to the subject name a student types
+      // (capital letters don't matter). Any other subject searches its own name.
+      // (Step 13 adds a playlist ID to each one.)
+      subjects: {
+        "math": {
+          searchWords: "algebra",
+          textbook: { title: "OpenStax: Algebra and Trigonometry",
+                      url: "https://openstax.org/details/books/algebra-and-trigonometry-2e" }
+        },
+        "science": {
+          searchWords: "biology",
+          textbook: { title: "OpenStax: Biology",
+                      url: "https://openstax.org/details/books/biology-2e" }
+        },
+        "english": {
+          searchWords: "english grammar",
+          textbook: { title: "OpenStax: Writing Guide with Handbook",
+                      url: "https://openstax.org/details/books/writing-guide" }
+        }
+      }
     };
 
     // ===== Helpers =====
@@ -320,7 +359,18 @@
       subjectList.replaceChildren();
       currentStudent.subjects.forEach(function (s, index) {
         const li = document.createElement("li");
-        li.appendChild(el("span", s.name + " — "));
+        if (isFailing(s.score)) {
+          // A failing subject's name is a button that opens the help panel.
+          const helpButton = el("button", s.name);
+          helpButton.type = "button";
+          helpButton.className = "link-button";
+          helpButton.title = "Get help with " + s.name;
+          helpButton.addEventListener("click", function () { showHelp(s.name); });
+          li.appendChild(helpButton);
+          li.appendChild(el("span", " — "));
+        } else {
+          li.appendChild(el("span", s.name + " — "));
+        }
 
         // Score box: change it to edit the score.
         const scoreBox = document.createElement("input");
@@ -415,6 +465,92 @@
       save();
       render();
     });
+
+    // ===== Help panel =====
+
+    const helpIntro = document.getElementById("helpIntro");
+    const helpContent = document.getElementById("helpContent");
+
+    // Each click gets a number. If an older search answers late,
+    // it is ignored so it can't overwrite a newer subject's results.
+    let helpRequestNumber = 0;
+
+    // Find the settings for a subject (capital letters don't matter).
+    function subjectSettings(subjectName) {
+      return SETTINGS.subjects[subjectName.trim().toLowerCase()] || null;
+    }
+
+    // Make a link that opens in a new tab.
+    function newTabLink(text, url) {
+      const a = el("a", text);
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      return a;
+    }
+
+    function showHelp(subjectName) {
+      const settings = subjectSettings(subjectName);
+      helpIntro.hidden = true;
+      helpContent.replaceChildren();
+      helpContent.appendChild(el("h3", "Help with " + subjectName));
+
+      // Free textbook from the settings, if this subject has one.
+      if (settings && settings.textbook) {
+        const p = el("p", "Free textbook: ");
+        p.appendChild(newTabLink(settings.textbook.title, settings.textbook.url));
+        helpContent.appendChild(p);
+      }
+
+      // Books from Open Library.
+      helpContent.appendChild(el("h4", "Books (Open Library)"));
+      const bookStatus = el("p", "Loading…");
+      const bookList = document.createElement("ul");
+      helpContent.appendChild(bookStatus);
+      helpContent.appendChild(bookList);
+
+      const searchWords = (settings && settings.searchWords) || subjectName;
+      loadBooks(searchWords, bookStatus, bookList);
+    }
+
+    // Ask Open Library for 5 books that can be read online.
+    // fetch is ASYNC: the results arrive later, so we "await" them.
+    async function loadBooks(searchWords, statusEl, listEl) {
+      const myNumber = ++helpRequestNumber;
+      const url = "https://openlibrary.org/search.json" +
+        "?q=" + encodeURIComponent(searchWords) +
+        "&has_fulltext=true&limit=5&fields=key,title,author_name";
+
+      try {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error("Open Library answered " + response.status);
+        const result = await response.json();
+        if (myNumber !== helpRequestNumber) return;   // a newer click took over
+
+        const books = (result.docs || []).filter(function (b) {
+          return typeof b.key === "string" && b.key.startsWith("/works/") && b.title;
+        });
+        if (books.length === 0) {
+          statusEl.textContent = "No books found for this subject.";
+          return;
+        }
+
+        statusEl.textContent = "";
+        for (const book of books) {
+          const li = document.createElement("li");
+          li.appendChild(newTabLink(book.title, "https://openlibrary.org" + book.key));
+          if (book.author_name && book.author_name.length) {
+            li.appendChild(el("span", " — " + book.author_name[0]));
+          }
+          listEl.appendChild(li);
+        }
+      } catch (error) {
+        if (myNumber !== helpRequestNumber) return;
+        console.warn("Book search failed", error);
+        // Step 17 adds friendlier fallback links here.
+        statusEl.textContent = "Couldn't load books right now. Check your internet and try again.";
+      }
+    }
 
     // ===== Student picker =====
 
