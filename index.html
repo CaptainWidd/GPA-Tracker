@@ -76,6 +76,15 @@
     #studentNameInput {
       width: 10em;
     }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+    }
+    th, td {
+      text-align: left;
+      padding: 6px 8px;
+      border-bottom: 1px solid #ddd;
+    }
   </style>
 </head>
 <body>
@@ -108,8 +117,14 @@
     <ul id="subjectList"></ul>
   </section>
 
-  <section id="classArea">
+  <section id="classArea" hidden>
     <h2>Class table</h2>
+    <table id="classTable">
+      <thead>
+        <tr><th>Name</th><th>GPA</th><th>Failing</th></tr>
+      </thead>
+      <tbody id="classTableBody"></tbody>
+    </table>
   </section>
 
   <section id="helpArea">
@@ -293,6 +308,30 @@
 
       const gpa = calcGPA(currentStudent.subjects);
       gpaValue.textContent = (gpa === null) ? "—" : gpa.toFixed(2);
+
+      renderClassTable();
+    }
+
+    // ===== Class table (Teacher mode) =====
+
+    const classArea = document.getElementById("classArea");
+    const classTableBody = document.getElementById("classTableBody");
+
+    // One row per student: name, GPA and how many subjects are failing.
+    function renderClassTable() {
+      classTableBody.replaceChildren();
+      for (const st of data.students) {
+        const gpa = calcGPA(st.subjects);
+        const failingCount = st.subjects.filter(function (s) { return isFailing(s.score); }).length;
+
+        const row = document.createElement("tr");
+        row.appendChild(el("td", st.name));
+        row.appendChild(el("td", (gpa === null) ? "—" : gpa.toFixed(2)));
+        const failCell = el("td", failingCount + " failing");
+        if (failingCount > 0) failCell.classList.add("failing");
+        row.appendChild(failCell);
+        classTableBody.appendChild(row);
+      }
     }
 
     subjectForm.addEventListener("submit", function (event) {
@@ -386,6 +425,7 @@
       studentMessage.textContent = "";
       save();
       renderPicker();
+      render();
     });
 
     document.getElementById("deleteStudentButton").addEventListener("click", function () {
@@ -411,6 +451,9 @@
     roleToggle.addEventListener("click", function () {
       mode = (mode === "Student") ? "Teacher" : "Student";
       roleToggle.textContent = mode;
+      // The class table shows every student, so only Teacher mode sees it.
+      // (Step 9 puts a teacher sign-in in front of this.)
+      classArea.hidden = (mode !== "Teacher");
     });
   </script>
 </body>
