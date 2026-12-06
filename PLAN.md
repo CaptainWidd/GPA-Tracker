@@ -21,7 +21,7 @@ One web page where teachers and students track grades and GPA, and when a studen
 
 **Must-have (max 3)**
 1. **Grade tracking:** add, edit and delete subjects with a % score and credits, see the GPA on a 4.0 scale (2 decimal places), and get a red "FAILING" flag (colour **and** text) on any subject under 60%. Saved in the browser.
-2. **Role toggle:** *Student* mode shows one student's subjects. *Teacher* mode (teacher ID + passcode) shows a class table with each student's name, GPA and number of failing subjects.
+2. **Role toggle:** *Student* mode shows one student's subjects, **view-only**. *Teacher* mode (the only mode that can add, change or delete grades and students) (teacher ID + passcode) shows a class table with each student's name, GPA and number of failing subjects.
 3. **Help panel (hybrid search):** clicking a failing subject shows Open Library textbooks, playlist videos and a limited "Search YouTube for more" button, with plain search links as a fallback when anything fails.
 
 **Nice-to-have (later)**
@@ -126,7 +126,7 @@ function el(tag, text) {
 6. **Save in the browser.** Save `data` to localStorage (key `gpaTracker.v1`, converted with `JSON.stringify`) whenever something changes, and load it with `JSON.parse` when the page opens. If loading fails, start fresh instead of showing a blank page.
    *How to test:* add a subject and refresh: it's still there. In DevTools → Application → Local Storage, change the saved text to `garbage` and refresh: the page still loads (empty).
 
-7. **Multiple students.** Add a student picker with Add student, Rename and Delete. Student mode edits the picked student only.
+7. **Multiple students.** Add a student picker with Add student, Rename and Delete. *(Changed after step 17: Student mode is view-only; only a signed-in teacher can add, change or delete grades and students.)*
    *How to test:* create Test Student A and B, give only A a failing subject, refresh: both still exist with the right subjects.
 
 8. **Teacher class table.** In Teacher mode, show a table with name, GPA and failing count for every student.
@@ -180,7 +180,7 @@ Start only after version 1 works. **Rules come before data**: no grades are writ
 18. **Create the Firebase project (sponsor owns it).** In the Firebase console: create a project, add a *web app*, copy its config into the settings. Create Firestore in **production mode** (everything locked), **not** test mode. Load Firebase with `<script type="module">` and attach all button clicks inside the script (no `onclick="..."` in the HTML).
     *How to test:* with Live Server, the console prints "Firebase ready" and shows no Firebase errors. All version 1 buttons still work.
 
-19. **Write the security rules first.** Data lives in three places: `roles/{uid}` (role only, set in the console), `grades/{uid}` (a student's name and subjects) and `videoCache/{subject}`. Paste these rules and publish:
+19. **Write the security rules first.** Data lives in four places: `roles/{uid}` (role only, set in the console), `grades/{uid}` (a student's name and subjects, **written by teachers only**), `searchCounts/{uid}` (a student's daily search count) and `videoCache/{subject}`. Paste these rules and publish:
     ```
     rules_version = '2';
     service cloud.firestore {
@@ -196,7 +196,10 @@ Start only after version 1 works. **Rules come before data**: no grades are writ
         }
         match /grades/{uid} {
           allow read: if signedIn() && (request.auth.uid == uid || isTeacher());
-          allow write: if signedIn() && request.auth.uid == uid;
+          allow write: if isTeacher();    // students can view, never change, their grades
+        }
+        match /searchCounts/{uid} {
+          allow read, write: if signedIn() && request.auth.uid == uid;
         }
         match /videoCache/{subject} {
           allow read: if signedIn();
@@ -206,7 +209,7 @@ Start only after version 1 works. **Rules come before data**: no grades are writ
     }
     ```
     Copy them into this file too.
-    *How to test:* in the **Rules Playground**: a student reading another student's `grades`: *denied*. A student writing their own `roles` record: *denied*. A teacher reading any `grades`: *allowed*. A student writing `videoCache`: *denied*.
+    *How to test:* in the **Rules Playground**: a student reading another student's `grades`: *denied*. A student **writing their own** `grades`: *denied*. A student writing their own `roles` record: *denied*. A teacher reading and writing any `grades`: *allowed*. A student writing `videoCache`: *denied*.
     *Why roles are separate:* nobody can write `roles` from the page at all, so a student can't make themselves a teacher, even if they sign themselves up. That's much harder to get wrong than one record holding both grades and role.
 
 20. **Sign-in for everyone.** Turn on Authentication → *Email/Password*. Under Authentication → Settings → **Authorized domains**, add `<club-name>.github.io`. Add one sign-in form and Sign out.
@@ -215,16 +218,16 @@ Start only after version 1 works. **Rules come before data**: no grades are writ
 21. **Roles from Firebase.** After sign-in, read `roles/<your uid>`. No record, or `"student"`, means Student mode; `"teacher"` shows the Teacher view. Remove the toggle. Teachers are set **by hand in the console only**.
     *How to test:* a test student sees only their grades with no Teacher option. A test teacher (role set in the console) sees the Teacher view.
 
-22. **Grades saved online.** Save the signed-in student's name and subjects to `grades/<uid>` instead of localStorage, and load them after sign-in. Show "Loading…" while waiting.
-    *How to test:* add a subject, sign in as the same student in a private window: it's there.
+22. **Grades saved online.** A signed-in teacher picks a student and saves their name and subjects to `grades/<student uid>` instead of localStorage. A signed-in student loads their own record, view-only. Show "Loading…" while waiting.
+    *How to test:* as the teacher, add a subject for a test student. Sign in as that student in a private window: it's there, with no form, score boxes or Delete buttons.
 
 23. **Teacher class table from Firestore.** Build the table from every `grades` record.
-    *How to test:* add grades as two test students in two browsers. Sign in as the teacher in a third: both appear with correct GPAs and failing counts. A student name like `<b>hi</b>` shows as plain text, not bold.
+    *How to test:* as the teacher, add grades for two test students. Sign in as the teacher in another browser: both appear with correct GPAs and failing counts. A student name like `<b>hi</b>` shows as plain text, not bold.
 
 24. **Shared playlist cache.** When a teacher opens a subject's help panel, save the playlist results to `videoCache/<subject>` with the date. Students read from there first and fall back to a live request (saved only in their own browser) when it's missing or older than the setting.
     *How to test:* the teacher opens Math. A student then opens Math: it loads and the Network tab shows no YouTube request.
 
-25. **Search count online (soft limit).** Store each student's daily search count in their `grades` record so clearing the browser doesn't reset it.
+25. **Search count online (soft limit).** Store each student's daily search count in `searchCounts/<uid>` (students can't write `grades`) so clearing the browser doesn't reset it.
     *How to test:* use up a student's searches, clear browser data, sign in again: still 0 left.
     *Honest limit:* the key is in the page, so a determined student can still call YouTube directly. The daily quota cap from step 12 is the real protection.
 

@@ -108,6 +108,13 @@
     p.fallback {
       margin-top: 0;
     }
+    .view-only-note {
+      color: #555;
+      font-style: italic;
+    }
+    [hidden] {
+      display: none !important;   /* make "hidden" win over display: flex */
+    }
     ul.video-list {
       list-style: none;
       padding: 0;
@@ -176,12 +183,16 @@
 
     <div class="student-bar">
       <label>Student <select id="studentPicker"></select></label>
-      <input id="studentNameInput" type="text" placeholder="Student name" aria-label="Student name">
-      <button id="addStudentButton" type="button">Add student</button>
-      <button id="renameStudentButton" type="button">Rename</button>
-      <button id="deleteStudentButton" type="button">Delete student</button>
+      <span id="studentEditTools" class="student-bar">
+        <input id="studentNameInput" type="text" placeholder="Student name" aria-label="Student name">
+        <button id="addStudentButton" type="button">Add student</button>
+        <button id="renameStudentButton" type="button">Rename</button>
+        <button id="deleteStudentButton" type="button">Delete student</button>
+      </span>
     </div>
     <p id="studentMessage" class="message"></p>
+
+    <p id="viewOnlyNote" class="view-only-note">Only a signed-in teacher can add, change or delete grades.</p>
 
     <form id="subjectForm" novalidate>
       <label>Subject <input id="subjectName" type="text"></label>
@@ -394,6 +405,16 @@
 
     let data = load();
 
+    // Who is signed in as a teacher. A normal variable, NOT localStorage,
+    // so refreshing the page always signs the teacher out.
+    let signedInTeacher = null;
+
+    // Only a signed-in teacher may add, change or delete grades and students.
+    // (In version 1 this stops casual changes; Phase 2's Firebase rules enforce it.)
+    function canEditGrades() {
+      return signedInTeacher !== null;
+    }
+
     // The student being edited: the one saved as picked, or else the first.
     let currentStudent =
       data.students.find(function (st) { return st.id === data.selectedId; }) || data.students[0];
@@ -426,6 +447,18 @@
           li.appendChild(el("span", s.name + " — "));
         }
 
+        // Students only see the score. Only a signed-in teacher gets
+        // the score box and the Delete button.
+        if (!canEditGrades()) {
+          li.appendChild(el("span", s.score + "% — " + s.credits + " credits"));
+          if (isFailing(s.score)) {
+            li.classList.add("failing");
+            li.appendChild(el("span", " — FAILING"));
+          }
+          subjectList.appendChild(li);
+          return;
+        }
+
         // Score box: change it to edit the score.
         const scoreBox = document.createElement("input");
         scoreBox.type = "number";
@@ -435,6 +468,7 @@
         scoreBox.className = "score-edit";
         scoreBox.setAttribute("aria-label", "Score for " + s.name);
         scoreBox.addEventListener("change", function () {
+          if (!canEditGrades()) return;
           const newScore = toNumber(scoreBox.value);
           const problem = checkSubject(s.name, newScore, s.credits);
           if (problem) {
@@ -462,6 +496,8 @@
         deleteButton.className = "delete";
         deleteButton.setAttribute("aria-label", "Delete " + s.name);
         deleteButton.addEventListener("click", function () {
+          if (!canEditGrades()) return;
+          if (!confirm("Delete " + s.name + " for " + currentStudent.name + "?")) return;
           currentStudent.subjects.splice(index, 1);
           save();
           render();
@@ -501,6 +537,7 @@
 
     subjectForm.addEventListener("submit", function (event) {
       event.preventDefault();   // stop the page from reloading
+      if (!canEditGrades()) return;
 
       const name = nameInput.value.trim();
       const score = toNumber(scoreInput.value);
@@ -985,6 +1022,7 @@
     });
 
     document.getElementById("addStudentButton").addEventListener("click", function () {
+      if (!canEditGrades()) return;
       const name = studentNameInput.value.trim();
       const problem = checkStudentName(name, null);
       if (problem) {
@@ -999,6 +1037,7 @@
     });
 
     document.getElementById("renameStudentButton").addEventListener("click", function () {
+      if (!canEditGrades()) return;
       const name = studentNameInput.value.trim();
       const problem = checkStudentName(name, currentStudent);
       if (problem) {
@@ -1014,6 +1053,7 @@
     });
 
     document.getElementById("deleteStudentButton").addEventListener("click", function () {
+      if (!canEditGrades()) return;
       if (data.students.length === 1) {
         studentMessage.textContent = "You need at least one student";
         return;
@@ -1030,10 +1070,8 @@
 
     // ===== Student / Teacher toggle =====
 
-    // Who is signed in. A normal variable, NOT localStorage,
-    // so refreshing the page always signs the teacher out.
-    let signedInTeacher = null;
-
+    const studentEditTools = document.getElementById("studentEditTools");
+    const viewOnlyNote = document.getElementById("viewOnlyNote");
     const roleToggle = document.getElementById("roleToggle");
     const signedInBar = document.getElementById("signedInBar");
     const signedInText = document.getElementById("signedInText");
@@ -1052,6 +1090,14 @@
       signedInText.textContent = isTeacher ? "Signed in as " + signedInTeacher : "";
       // The class table shows every student, so only a signed-in teacher sees it.
       classArea.hidden = !isTeacher;
+
+      // Editing tools are for teachers only; students just view their grades.
+      subjectForm.hidden = !isTeacher;
+      studentEditTools.hidden = !isTeacher;
+      viewOnlyNote.hidden = isTeacher;
+      formMessage.textContent = "";
+      studentMessage.textContent = "";
+      render();   // redraw so score boxes and Delete buttons appear or disappear
     }
 
     // Clicking the toggle in Student mode opens the sign-in box.
