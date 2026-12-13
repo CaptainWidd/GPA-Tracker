@@ -3,236 +3,793 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#04090a">
   <title>GPA Tracker</title>
   <style>
+    /* ===== Colours and sizes (change the look here) ===== */
+    :root {
+      --bg: #04090a;
+      --panel: rgba(12, 24, 24, 0.78);
+      --line: rgba(160, 255, 210, 0.10);
+      --line-2: rgba(160, 255, 210, 0.20);
+      --text: #e6f2ee;
+      --muted: #8fa8a1;
+      --mint: #62f59b;
+      --mint-soft: #9dffc2;
+      --mint-ink: #03220f;
+      --fail: #ff7a7a;
+      --fail-bg: rgba(255, 122, 122, 0.10);
+      --radius: 18px;
+      --sans: "Inter", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+      --mono: ui-monospace, "Cascadia Code", Consolas, "SF Mono", monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html {
+      color-scheme: dark;
+      background: var(--bg);
+      scroll-padding-bottom: 110px;   /* keep focused things above the floating bottom bar */
+      -webkit-tap-highlight-color: rgba(98, 245, 155, 0.15);
+    }
+    .skip-link {
+      position: absolute;
+      left: 12px;
+      top: -60px;
+      z-index: 20;
+      padding: 10px 16px;
+      border-radius: 10px;
+      background: var(--mint);
+      color: var(--mint-ink);
+      font-weight: 500;
+      text-decoration: none;
+    }
+    .skip-link:focus { top: 12px; }
     body {
-      font-family: system-ui, sans-serif;
-      max-width: 800px;
-      margin: 0 auto;
-      padding: 16px;
+      margin: 0;
+      font-family: var(--sans);
+      color: var(--text);
+      min-height: 100vh;
+      padding-bottom: calc(120px + env(safe-area-inset-bottom));
+      -webkit-font-smoothing: antialiased;
+      touch-action: manipulation;
     }
-    header {
+    /* The soft green glow behind everything. Fixed, and not animated, so it stays light on phones. */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      background:
+        radial-gradient(55% 45% at 72% 8%, rgba(34, 170, 125, 0.30), transparent 70%),
+        radial-gradient(40% 40% at 12% 38%, rgba(20, 120, 100, 0.26), transparent 70%),
+        radial-gradient(50% 40% at 55% 80%, rgba(25, 95, 85, 0.22), transparent 70%),
+        var(--bg);
+    }
+    [hidden] { display: none !important; }   /* make "hidden" win over display: flex */
+    a { color: var(--mint-soft); }
+    h1, h2, h3, h4 { text-wrap: balance; }
+
+    /* ===== Top tab bar ===== */
+    .tabs {
       display: flex;
-      justify-content: space-between;
-      align-items: center;
+      border-bottom: 1px solid var(--line);
+      font-family: var(--mono);
+      font-size: 13px;
+      overflow-x: auto;
     }
-    section {
-      border: 1px solid #ccc;
-      border-radius: 8px;
-      padding: 12px;
-      margin-top: 16px;
+    .tabs a {
+      padding: 14px 18px;
+      color: var(--muted);
+      text-decoration: none;
+      white-space: nowrap;
+      transition: color 0.15s;
     }
-    section h2 {
-      margin-top: 0;
+    .tabs a:hover { color: var(--text); }
+    .tabs a.active { color: var(--mint); box-shadow: inset 0 -2px var(--mint); }
+    .tabs-end {
+      margin-left: auto;
+      padding: 14px 18px;
+      border-left: 1px solid var(--line);
+      color: var(--muted);
+      white-space: nowrap;
     }
-    button {
-      font-size: 1rem;
-      padding: 6px 14px;
-      cursor: pointer;
+    .tabs-end::before {
+      content: "";
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      margin-right: 8px;
+      border-radius: 50%;
+      background: var(--mint);
+      vertical-align: 1px;
     }
-    form {
+
+    /* ===== Page layout: sidebar + main ===== */
+    .shell { display: grid; grid-template-columns: 96px minmax(0, 1fr); }
+    .sidebar {
+      position: sticky;
+      top: 0;
+      align-self: start;
+      padding: 40px 10px;
+      border-right: 1px solid var(--line);
+      min-height: 100vh;
+    }
+    .sidebar nav { display: flex; flex-direction: column; gap: 6px; }
+    .sidebar a {
       display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
+      flex-direction: column;
       align-items: center;
+      gap: 6px;
+      padding: 12px 4px;
+      border-radius: 12px;
+      color: var(--muted);
+      font-size: 12px;
+      text-decoration: none;
+      transition: color 0.15s, background-color 0.15s;
     }
-    input {
-      font-size: 1rem;
-      padding: 4px;
-      width: 7em;
-    }
-    .message {
-      color: #b00020;
-      min-height: 1.2em;
-    }
-    .gpa {
-      font-size: 1.2rem;
-    }
-    .failing {
-      color: #b00020;
-      font-weight: bold;
-    }
-    #subjectList li {
-      margin-bottom: 6px;
-    }
-    input.score-edit {
-      width: 4.5em;
-    }
-    button.delete {
-      font-size: 0.85rem;
-      padding: 2px 8px;
-      margin-left: 8px;
-    }
-    .student-bar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-    }
-    select {
-      font-size: 1rem;
-      padding: 4px;
-    }
-    #studentNameInput {
-      width: 10em;
-    }
-    table {
-      border-collapse: collapse;
+    .sidebar a:hover { color: var(--text); background: rgba(255, 255, 255, 0.04); }
+    .sidebar a.active { color: var(--mint); }
+    .sidebar svg { width: 22px; height: 22px; }
+    main {
       width: 100%;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 28px clamp(16px, 4vw, 48px);
     }
-    button.link-button {
+    main:focus { outline: none; }   /* only focused by the skip link */
+    section, details { scroll-margin-top: 24px; }
+
+    /* ===== Hero ===== */
+    .hero { text-align: center; padding: 20px 0 44px; }
+    .greeting { margin: 0 0 14px; font-size: 15px; }
+    .hero h1 {
+      margin: 0 auto;
+      max-width: 15ch;
+      font-size: clamp(38px, 6.2vw, 70px);
+      font-weight: 500;
+      line-height: 1.04;
+      letter-spacing: -0.03em;
+      background: linear-gradient(180deg, var(--mint-soft), #3fe082);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .hero .sub { max-width: 52ch; margin: 16px auto 0; color: var(--muted); line-height: 1.55; }
+    .ask {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      max-width: 620px;
+      margin: 32px auto 0;
+      padding: 8px 8px 8px 16px;
+      background: rgba(6, 16, 16, 0.85);
+      border: 1px solid var(--line-2);
+      border-radius: 16px;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .ask:focus-within { border-color: var(--mint); box-shadow: 0 0 0 3px rgba(98, 245, 155, 0.18); }
+    .ask > svg { width: 20px; height: 20px; color: var(--muted); flex-shrink: 0; }
+    .ask input {
+      flex: 1;
+      min-width: 0;
+      padding: 10px 0;
       background: none;
-      border: none;
-      padding: 0;
+      border: 0;
+      color: var(--text);
       font: inherit;
-      color: inherit;
-      text-decoration: underline;
-      cursor: pointer;
+      font-size: 16px;
     }
-    #helpContent h3 {
-      margin-bottom: 4px;
+    .ask input:focus { outline: none; }   /* the whole box shows the focus ring instead */
+    .ask button {
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      border-radius: 12px;
     }
-    #helpContent h4 {
-      margin: 12px 0 4px;
+    .ask button svg { width: 20px; height: 20px; }
+    #askMessage { text-align: center; }
+    .chips-label { margin: 18px 0 0; font-size: 12px; color: var(--muted); }
+    .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
+    .chip {
+      min-height: 36px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 13px;
     }
-    .search-box {
+    .chip::before {
+      content: "";
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      margin-right: 8px;
+      border-radius: 50%;
+      background: var(--fail);
+      vertical-align: 1px;
+    }
+
+    /* ===== Summary cards ===== */
+    .section-title { margin: 0 0 16px; font-size: 20px; font-weight: 500; }
+    .stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1.6fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 1100px) { .stats { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 560px)  { .stats { grid-template-columns: 1fr; } }
+    .card {
+      display: flex;
+      flex-direction: column;
+      min-height: 210px;
+      padding: 22px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+    }
+    .card h3 { margin: 0; font-size: 15px; font-weight: 500; }
+    .hint { margin-top: 4px; font-size: 12px; color: var(--muted); }
+    .big {
+      margin-top: auto;
+      font-size: 56px;
+      font-weight: 500;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+    }
+    .big small { font-size: 22px; color: var(--muted); letter-spacing: 0; }
+    .meter {
+      position: relative;
+      height: 10px;
+      margin-top: 14px;
+      border-radius: 99px;
+      background: linear-gradient(90deg, var(--fail), #f5c24a 45%, var(--mint));
+    }
+    .meter i {
+      position: absolute;
+      top: 50%;
+      left: 0;
+      width: 16px;
+      height: 16px;
+      border: 3px solid #0b1716;
+      border-radius: 50%;
+      background: #fff;
+      transform: translate(-50%, -50%);
+      transition: left 0.4s;
+    }
+    .card.highlight {
+      background: linear-gradient(180deg, #84ffb3, #4fe88a);
+      border-color: transparent;
+      color: var(--mint-ink);
+    }
+    .card.highlight .hint { color: rgba(3, 34, 15, 0.7); }
+    .ring {
+      --pct: 0;
+      display: grid;
+      place-items: center;
+      width: 124px;
+      height: 124px;
+      margin: auto auto 0;
+      border-radius: 50%;
+      background: conic-gradient(var(--mint-ink) calc(var(--pct) * 1%), rgba(3, 34, 15, 0.15) 0);
+      transition: background 0.4s;
+    }
+    .ring > div {
+      display: grid;
+      place-items: center;
+      width: 100px;
+      height: 100px;
+      border-radius: 50%;
+      background: #6af59e;
+      font-size: 36px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+    }
+    .ring small { font-size: 16px; opacity: 0.7; }
+    .plot {
+      position: relative;
+      height: 130px;
+      margin-top: auto;
+      border-bottom: 1px solid var(--line);
+    }
+    .bars { display: flex; align-items: flex-end; gap: 10px; height: 100%; }
+    .bar {
+      flex: 1;
+      max-width: 44px;
+      min-height: 3px;
+      border-radius: 8px 8px 2px 2px;
+      background: linear-gradient(180deg, var(--mint), rgba(98, 245, 155, 0.22));
+      transition: height 0.4s;
+    }
+    .bar.fail { background: linear-gradient(180deg, var(--fail), rgba(255, 122, 122, 0.22)); }
+    .fail-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      border-top: 1px dashed rgba(255, 122, 122, 0.65);
+      pointer-events: none;
+    }
+    .fail-line span {
+      position: absolute;
+      right: 0;
+      top: -18px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--fail);
+    }
+    .labels { display: flex; gap: 10px; margin-top: 8px; }
+    .labels span {
+      flex: 1;
+      max-width: 44px;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      text-align: center;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .chart-empty { margin: auto 0; color: var(--muted); font-size: 14px; }
+    .status-head { display: flex; align-items: center; gap: 12px; }
+    .status-icon {
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: rgba(98, 245, 155, 0.12);
+      color: var(--mint);
+      flex-shrink: 0;
+    }
+    .status-icon svg { width: 18px; height: 18px; }
+    .status-word { margin-top: auto; font-size: 28px; color: var(--mint); }
+    .status-word.bad { color: var(--fail); }
+    .status-word.none { color: var(--muted); }
+    .status-detail { margin-top: 2px; font-size: 13px; color: var(--muted); }
+    .ticks { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 14px; min-height: 22px; }
+    .ticks span { width: 8px; height: 22px; border-radius: 3px; background: var(--mint); }
+    .ticks span.fail { background: var(--fail); }
+
+    /* ===== Panels (grades, class, help, sign-in) ===== */
+    .panel {
+      margin-top: 20px;
+      padding: 24px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+    }
+    .panel h2 { margin: 0; font-size: 20px; font-weight: 500; }
+    .panel-head {
       display: flex;
       flex-wrap: wrap;
-      gap: 10px;
       align-items: center;
-      margin-top: 8px;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
     }
-    .search-counter {
-      color: #555;
+    .gpa-pill {
+      padding: 6px 14px;
+      border: 1px solid var(--line-2);
+      border-radius: 999px;
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--muted);
     }
-    p.fallback {
-      margin-top: 0;
+    .gpa-pill strong { color: var(--mint); font-weight: 500; font-variant-numeric: tabular-nums; }
+    #signInArea { border-color: rgba(98, 245, 155, 0.45); }
+
+    /* ===== Form controls ===== */
+    form, .student-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+    label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); }
+    input, select {
+      min-height: 42px;
+      padding: 10px 12px;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid var(--line-2);
+      border-radius: 10px;
+      color: var(--text);
+      font: inherit;
+      font-size: 15px;
     }
-    .view-only-note {
-      color: #555;
-      font-style: italic;
+    select, option { background-color: #0b1716; color: var(--text); }
+    input:focus-visible, select:focus-visible { outline: 2px solid var(--mint); outline-offset: 1px; }
+    #subjectName, #studentNameInput { width: 14em; }
+    #subjectScore, #subjectCredits { width: 7em; }
+    #studentPicker { min-width: 12em; }
+    button {
+      min-height: 42px;
+      padding: 10px 16px;
+      border: 1px solid var(--line-2);
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      font: inherit;
+      font-size: 14px;
+      cursor: pointer;
+      transition: background-color 0.15s, border-color 0.15s, color 0.15s;
     }
-    [hidden] {
-      display: none !important;   /* make "hidden" win over display: flex */
+    button:hover { background: rgba(255, 255, 255, 0.08); border-color: rgba(160, 255, 210, 0.32); }
+    button:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button[type="submit"], button.primary {
+      background: var(--mint);
+      border-color: transparent;
+      color: var(--mint-ink);
+      font-weight: 500;
     }
-    ul.video-list {
-      list-style: none;
+    button[type="submit"]:hover, button.primary:hover { background: var(--mint-soft); }
+    button.danger { color: var(--fail); }
+    .message { min-height: 1.2em; margin: 8px 0 0; font-size: 13px; color: var(--fail); }
+    .view-only-note { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+
+    /* ===== Subject list ===== */
+    #subjectList { display: grid; gap: 8px; margin: 18px 0 0; padding: 0; list-style: none; }
+    .subject-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1.6fr) auto auto auto auto;
+      align-items: center;
+      gap: 14px;
+      padding: 12px 16px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+    .subject-row.failing { background: var(--fail-bg); border-color: rgba(255, 122, 122, 0.35); }
+    .subject-name { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+    .subject-row .score {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+    input.score-edit { width: 5.5em; min-height: 36px; padding: 6px 8px; }
+    .credits { font-size: 13px; color: var(--muted); }
+    .badge {
+      padding: 4px 10px;
+      border-radius: 99px;
+      background: rgba(98, 245, 155, 0.12);
+      color: var(--mint);
+      font-size: 12px;
+      text-align: center;
+    }
+    .badge.fail { background: rgba(255, 122, 122, 0.16); color: var(--fail); }
+    button.delete { min-height: 34px; padding: 4px 12px; font-size: 13px; }
+    button.link-button {
+      min-height: 0;
       padding: 0;
+      background: none;
+      border: 0;
+      color: var(--fail);
+      font-weight: 500;
+      text-align: left;
+      text-decoration: underline dotted;
+      text-underline-offset: 3px;
     }
-    ul.video-list li {
-      margin-bottom: 8px;
+    button.link-button:hover { color: #ffa3a3; background: none; }
+    #subjectList .empty { padding: 16px; color: var(--muted); font-size: 14px; }
+    @media (max-width: 640px) {
+      .subject-row { grid-template-columns: minmax(0, 1fr) auto; }
+      #subjectName, #studentNameInput { width: 100%; }
+      form label, .student-bar label { flex: 1 1 100%; }
+    }
+
+    /* ===== Class table ===== */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 12px; border-bottom: 1px solid var(--line); text-align: left; }
+    th { font-size: 12px; font-weight: 500; color: var(--muted); }
+    td:nth-child(2) { font-variant-numeric: tabular-nums; }
+    td.failing { color: var(--fail); font-weight: 500; }
+
+    /* ===== Help panel ===== */
+    #helpIntro { margin: 0; color: var(--muted); }
+    #helpContent h3 { margin: 0 0 8px; font-size: 18px; font-weight: 500; color: var(--mint); }
+    #helpContent h4 {
+      margin: 24px 0 10px;
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+    #helpContent ul:not(.video-list) { margin: 0; padding-left: 18px; }
+    #helpContent ul:not(.video-list) li { margin-bottom: 6px; }
+    .search-box { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 8px; }
+    .search-counter { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    p.fallback { margin-top: 0; }
+    ul.video-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 12px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
     }
     ul.video-list a {
       display: flex;
-      flex-wrap: wrap;            /* on a phone the title drops under the picture */
-      gap: 4px 10px;
+      flex-direction: column;
+      gap: 8px;
+      height: 100%;
+      padding: 10px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      color: var(--text);
+      font-size: 14px;
+      text-decoration: none;
+      transition: border-color 0.15s;
+    }
+    ul.video-list a:hover { border-color: var(--line-2); }
+    ul.video-list a span { min-width: 0; overflow-wrap: anywhere; }
+    ul.video-list img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; }
+
+    /* ===== Setup box ===== */
+    details.panel summary { cursor: pointer; font-weight: 500; }
+    details.panel summary:focus-visible { outline: 2px solid var(--mint); outline-offset: 4px; border-radius: 4px; }
+    details.panel p { color: var(--muted); line-height: 1.55; }
+    input.hash-output { width: 100%; font-family: var(--mono); font-size: 13px; }
+
+    /* ===== Floating bottom bar ===== */
+    .dock {
+      position: fixed;
+      left: 50%;
+      bottom: calc(16px + env(safe-area-inset-bottom));
+      z-index: 10;
+      display: flex;
       align-items: center;
+      gap: 6px;
+      width: min(1080px, calc(100% - 24px));
+      padding: 8px;
+      background: rgba(9, 20, 19, 0.82);
+      border: 1px solid var(--line-2);
+      border-radius: 20px;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      transform: translateX(-50%);
     }
-    ul.video-list a span {
-      flex: 1 1 12em;
-      min-width: 0;
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 12px 6px 6px;
+      color: var(--text);
+      font-size: 17px;
+      font-weight: 500;
+      text-decoration: none;
+      white-space: nowrap;
     }
-    ul.video-list img {
-      width: 160px;
-      height: 90px;
-      object-fit: cover;
-      border-radius: 4px;
-      flex-shrink: 0;
+    .brand svg { width: 32px; height: 32px; }
+    .dock-links { display: flex; gap: 2px; margin: 0 auto; }
+    .dock-links a {
+      padding: 10px 14px;
+      border-radius: 12px;
+      color: var(--muted);
+      font-size: 15px;
+      text-decoration: none;
+      transition: color 0.15s, background-color 0.15s;
     }
-    details {
-      margin-top: 24px;
-      color: #555;
+    .dock-links a:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); }
+    .dock-links a.active { color: var(--mint); }
+    .dock-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+    #signedInBar { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+    @media (max-width: 860px) {
+      .shell { grid-template-columns: minmax(0, 1fr); }
+      .sidebar { display: none; }
     }
-    input.hash-output {
-      width: 100%;
-      font-family: monospace;
-      font-size: 0.85rem;
+    .dock button { white-space: nowrap; }
+    @media (max-width: 760px) {
+      .dock-links { display: none; }
+      #signedInText { display: none; }
+      .tabs-end { display: none; }
     }
-    th, td {
-      text-align: left;
-      padding: 6px 8px;
-      border-bottom: 1px solid #ddd;
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; }
     }
   </style>
 </head>
 <body>
-  <header>
-    <h1>GPA Tracker</h1>
-    <div>
-      <button id="roleToggle" type="button">Student</button>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <!-- Top tab bar -->
+  <nav class="tabs" aria-label="Sections">
+    <a href="#overview" data-nav class="active">~/overview</a>
+    <a href="#gradesArea" data-nav>~/grades</a>
+    <a href="#classArea" data-nav class="teacher-only">~/class</a>
+    <a href="#helpArea" data-nav>~/help</a>
+    <a href="#setupArea" data-nav>~/setup</a>
+    <span class="tabs-end">Saved in this browser</span>
+  </nav>
+
+  <div class="shell">
+    <!-- Left sidebar (desktop only) -->
+    <aside class="sidebar">
+      <nav aria-label="Main">
+        <a href="#overview" data-nav class="active">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+          Overview
+        </a>
+        <a href="#gradesArea" data-nav>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>
+          Grades
+        </a>
+        <a href="#classArea" data-nav class="teacher-only">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.7 2.6 3 5.2"/></svg>
+          Class
+        </a>
+        <a href="#helpArea" data-nav>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h14v15H6a2 2 0 0 0-2 2zM4 20a2 2 0 0 0 2 2h14v-4"/></svg>
+          Help
+        </a>
+        <a href="#setupArea" data-nav>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 7l3 3M14 9l2 2"/></svg>
+          Setup
+        </a>
+      </nav>
+    </aside>
+
+    <main id="main" tabindex="-1">
+      <!-- Hero + summary -->
+      <section id="overview">
+        <div class="hero">
+          <p class="greeting" id="greeting">Hello</p>
+          <h1>Every grade, clearly in view</h1>
+          <p class="sub">Track GPA, spot failing subjects early, and get free videos and textbooks to catch up.</p>
+
+          <form class="ask" id="askForm" novalidate role="search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="askInput" type="text" name="subject" autocomplete="off"
+                   placeholder="Find free help for a subject, e.g. Math…" aria-label="Subject to find help for">
+            <button type="submit" aria-label="Find help">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+            </button>
+          </form>
+          <p id="askMessage" class="message" aria-live="polite"></p>
+
+          <p class="chips-label" id="chipsLabel" hidden>Needs help now</p>
+          <div class="chips" id="helpChips"></div>
+        </div>
+
+        <!-- Teacher sign-in (opens from the button in the bottom bar) -->
+        <section id="signInArea" class="panel" hidden>
+          <div class="panel-head"><h2>Teacher sign-in</h2></div>
+          <form id="signInForm" novalidate>
+            <label>Teacher ID <input id="teacherIdInput" type="text" name="username" autocomplete="username" spellcheck="false"></label>
+            <label>Passcode <input id="passcodeInput" type="password" name="password" autocomplete="current-password"></label>
+            <button type="submit">Sign in</button>
+            <button id="cancelSignInButton" type="button">Cancel</button>
+          </form>
+          <p id="signInMessage" class="message" aria-live="polite"></p>
+        </section>
+
+        <h2 class="section-title" style="margin-top: 8px;">Summary for <span id="summaryName"></span></h2>
+        <div class="stats">
+          <div class="card">
+            <h3>GPA</h3>
+            <div class="hint">4.0 scale, weighted by credits</div>
+            <div class="big"><span id="statGpa">—</span> <small>/4.0</small></div>
+            <div class="meter" aria-hidden="true"><i id="gpaMarker"></i></div>
+          </div>
+
+          <div class="card highlight">
+            <h3>Subjects passing</h3>
+            <div class="hint" id="passHint">Score of 60% or higher</div>
+            <div class="ring" id="passRing">
+              <div><span><span id="statPassing">0</span><small>/<span id="statTotal">0</span></small></span></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Scores by subject</h3>
+            <div class="hint">Dashed line is the pass mark</div>
+            <p class="chart-empty" id="chartEmpty">No scores yet.</p>
+            <div class="plot" id="chartPlot" role="img" aria-label="No scores yet">
+              <div class="bars" id="chartBars"></div>
+              <div class="fail-line" id="failLine"><span id="failLineLabel">60%</span></div>
+            </div>
+            <div class="labels" id="chartLabels" aria-hidden="true"></div>
+          </div>
+
+          <div class="card">
+            <div class="status-head">
+              <span class="status-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>
+              <div>
+                <h3>Status</h3>
+                <div class="hint">Updates as grades change</div>
+              </div>
+            </div>
+            <div class="status-word none" id="statusWord" aria-live="polite">No grades yet</div>
+            <div class="status-detail" id="statusDetail">Add subjects to see a status.</div>
+            <div class="ticks" id="statusTicks" aria-hidden="true"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Grades -->
+      <section id="gradesArea" class="panel">
+        <div class="panel-head">
+          <h2>Grades</h2>
+          <span class="gpa-pill">GPA <strong id="gpaValue">—</strong></span>
+        </div>
+
+        <div class="student-bar">
+          <label>Student <select id="studentPicker" name="student"></select></label>
+          <span id="studentEditTools" class="student-bar">
+            <input id="studentNameInput" type="text" name="student-name" autocomplete="off"
+                   placeholder="Student name, e.g. Alex…" aria-label="Student name">
+            <button id="addStudentButton" type="button">Add student</button>
+            <button id="renameStudentButton" type="button">Rename</button>
+            <button id="deleteStudentButton" type="button" class="danger">Delete student</button>
+          </span>
+        </div>
+        <p id="studentMessage" class="message" aria-live="polite"></p>
+
+        <p id="viewOnlyNote" class="view-only-note">Only a signed-in teacher can add, change or delete grades.</p>
+
+        <form id="subjectForm" novalidate>
+          <label>Subject <input id="subjectName" type="text" name="subject-name" autocomplete="off" placeholder="e.g. Math…"></label>
+          <label>Score % <input id="subjectScore" type="number" name="score" inputmode="decimal" min="0" max="100" autocomplete="off"></label>
+          <label>Credits <input id="subjectCredits" type="number" name="credits" inputmode="decimal" min="0" step="0.5" autocomplete="off"></label>
+          <button type="submit">Add subject</button>
+        </form>
+        <p id="formMessage" class="message" aria-live="polite"></p>
+
+        <ul id="subjectList"></ul>
+      </section>
+
+      <!-- Class table (teachers only) -->
+      <section id="classArea" class="panel" hidden>
+        <div class="panel-head"><h2>Class</h2></div>
+        <div class="table-wrap">
+          <table id="classTable">
+            <thead>
+              <tr><th>Name</th><th>GPA</th><th>Failing</th></tr>
+            </thead>
+            <tbody id="classTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Help -->
+      <section id="helpArea" class="panel">
+        <div class="panel-head"><h2>Help</h2></div>
+        <p id="helpIntro">Click a red failing subject, or type any subject in the search box at the top.</p>
+        <div id="helpContent" aria-live="polite"></div>
+      </section>
+
+      <!-- Setup -->
+      <details id="setupArea" class="panel">
+        <summary>Setup: make a passcode hash</summary>
+        <p>Type a new teacher passcode (10+ characters, made just for this page).
+           Copy the hash into the teacher list in the settings. The passcode itself is never saved.</p>
+        <form id="hashForm" novalidate>
+          <label>New passcode <input id="newPasscodeInput" type="password" name="new-password" autocomplete="new-password"></label>
+          <button type="submit">Make hash</button>
+        </form>
+        <p id="hashMessage" class="message" aria-live="polite"></p>
+        <label>Hash <input id="hashOutput" type="text" readonly class="hash-output" spellcheck="false"></label>
+      </details>
+    </main>
+  </div>
+
+  <!-- Floating bottom bar -->
+  <nav class="dock" aria-label="Quick links">
+    <a class="brand" href="#overview">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="9" fill="#62f59b"/><path d="M10 22v-4M16 22v-9M22 22V10" stroke="#03220f" stroke-width="3" stroke-linecap="round"/></svg>
+      GPA Tracker
+    </a>
+    <div class="dock-links">
+      <a href="#gradesArea" data-nav>Grades</a>
+      <a href="#classArea" data-nav class="teacher-only">Class</a>
+      <a href="#helpArea" data-nav>Help</a>
+      <a href="#setupArea" data-nav>Setup</a>
+    </div>
+    <div class="dock-end">
+      <button id="roleToggle" type="button" class="primary">Teacher sign-in</button>
       <span id="signedInBar" hidden>
         <span id="signedInText"></span>
         <button id="signOutButton" type="button">Sign out</button>
       </span>
     </div>
-  </header>
-
-  <section id="signInArea" hidden>
-    <h2>Teacher sign-in</h2>
-    <form id="signInForm" novalidate>
-      <label>Teacher ID <input id="teacherIdInput" type="text" autocomplete="username"></label>
-      <label>Passcode <input id="passcodeInput" type="password" autocomplete="current-password"></label>
-      <button type="submit">Sign in</button>
-      <button id="cancelSignInButton" type="button">Cancel</button>
-    </form>
-    <p id="signInMessage" class="message"></p>
-  </section>
-
-  <section id="gradesArea">
-    <h2>Grades</h2>
-
-    <div class="student-bar">
-      <label>Student <select id="studentPicker"></select></label>
-      <span id="studentEditTools" class="student-bar">
-        <input id="studentNameInput" type="text" placeholder="Student name" aria-label="Student name">
-        <button id="addStudentButton" type="button">Add student</button>
-        <button id="renameStudentButton" type="button">Rename</button>
-        <button id="deleteStudentButton" type="button">Delete student</button>
-      </span>
-    </div>
-    <p id="studentMessage" class="message"></p>
-
-    <p id="viewOnlyNote" class="view-only-note">Only a signed-in teacher can add, change or delete grades.</p>
-
-    <form id="subjectForm" novalidate>
-      <label>Subject <input id="subjectName" type="text"></label>
-      <label>Score % <input id="subjectScore" type="number" min="0" max="100"></label>
-      <label>Credits <input id="subjectCredits" type="number" min="0" step="0.5"></label>
-      <button type="submit">Add</button>
-    </form>
-    <p id="formMessage" class="message"></p>
-
-    <p class="gpa">GPA: <strong id="gpaValue">—</strong></p>
-    <ul id="subjectList"></ul>
-  </section>
-
-  <section id="classArea" hidden>
-    <h2>Class table</h2>
-    <table id="classTable">
-      <thead>
-        <tr><th>Name</th><th>GPA</th><th>Failing</th></tr>
-      </thead>
-      <tbody id="classTableBody"></tbody>
-    </table>
-  </section>
-
-  <section id="helpArea">
-    <h2>Help panel</h2>
-    <p id="helpIntro">Click a red FAILING subject to get free help for it.</p>
-    <div id="helpContent"></div>
-  </section>
-
-  <details id="setupArea">
-    <summary>Setup: make a passcode hash</summary>
-    <p>Type a new teacher passcode (10+ characters, made just for this page).
-       Copy the hash into the teacher list in the settings. The passcode itself is never saved.</p>
-    <form id="hashForm" novalidate>
-      <label>New passcode <input id="newPasscodeInput" type="password" autocomplete="new-password"></label>
-      <button type="submit">Make hash</button>
-    </form>
-    <p id="hashMessage" class="message"></p>
-    <label>Hash <input id="hashOutput" type="text" readonly class="hash-output"></label>
-  </details>
+  </nav>
 
   <script>
     // ===== Settings (change these here, nowhere else) =====
@@ -333,6 +890,11 @@
       return "";
     }
 
+    // Does the person want less motion? Then scroll instantly instead of smoothly.
+    function scrollBehaviour() {
+      return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    }
+
     // ===== GPA =====
 
     // Turn a % score into 4.0-scale points using the settings.
@@ -419,6 +981,109 @@
     let currentStudent =
       data.students.find(function (st) { return st.id === data.selectedId; }) || data.students[0];
 
+    // ===== Summary cards (overview) =====
+
+    const greeting = document.getElementById("greeting");
+    const summaryName = document.getElementById("summaryName");
+    const statGpa = document.getElementById("statGpa");
+    const gpaMarker = document.getElementById("gpaMarker");
+    const passHint = document.getElementById("passHint");
+    const passRing = document.getElementById("passRing");
+    const statPassing = document.getElementById("statPassing");
+    const statTotal = document.getElementById("statTotal");
+    const chartEmpty = document.getElementById("chartEmpty");
+    const chartPlot = document.getElementById("chartPlot");
+    const chartBars = document.getElementById("chartBars");
+    const chartLabels = document.getElementById("chartLabels");
+    const failLine = document.getElementById("failLine");
+    const failLineLabel = document.getElementById("failLineLabel");
+    const statusWord = document.getElementById("statusWord");
+    const statusDetail = document.getElementById("statusDetail");
+    const statusTicks = document.getElementById("statusTicks");
+    const chipsLabel = document.getElementById("chipsLabel");
+    const helpChips = document.getElementById("helpChips");
+
+    function greetingWord() {
+      const hour = new Date().getHours();
+      if (hour < 12) return "Good morning";
+      if (hour < 18) return "Good afternoon";
+      return "Good evening";
+    }
+
+    // Redraw the four summary cards, the greeting and the "needs help" chips.
+    function renderStats() {
+      const subjects = currentStudent.subjects;
+      const failing = subjects.filter(function (s) { return isFailing(s.score); });
+      const passing = subjects.length - failing.length;
+      const gpa = calcGPA(subjects);
+
+      greeting.textContent = greetingWord() + ", " + currentStudent.name;
+      summaryName.textContent = currentStudent.name;
+
+      // GPA card: number plus a dot on the red-to-green bar.
+      statGpa.textContent = (gpa === null) ? "—" : gpa.toFixed(2);
+      gpaMarker.style.left = (gpa === null ? 0 : (gpa / 4) * 100) + "%";
+
+      // Passing card: "passing / total" inside a ring that fills up.
+      passHint.textContent = "Score of " + SETTINGS.failBelow + "% or higher";
+      statPassing.textContent = passing;
+      statTotal.textContent = subjects.length;
+      passRing.style.setProperty("--pct", subjects.length ? (passing / subjects.length) * 100 : 0);
+
+      // Chart card: one bar per subject, red if failing, with the pass mark as a dashed line.
+      chartBars.replaceChildren();
+      chartLabels.replaceChildren();
+      chartEmpty.hidden = subjects.length > 0;
+      chartPlot.hidden = subjects.length === 0;
+      chartLabels.hidden = subjects.length === 0;
+      failLine.style.bottom = SETTINGS.failBelow + "%";
+      failLineLabel.textContent = SETTINGS.failBelow + "%";
+      for (const s of subjects) {
+        const bar = document.createElement("div");
+        bar.className = "bar" + (isFailing(s.score) ? " fail" : "");
+        bar.style.height = Math.min(100, Math.max(0, s.score)) + "%";
+        bar.title = s.name + ": " + s.score + "%";
+        chartBars.appendChild(bar);
+        chartLabels.appendChild(el("span", s.name));
+      }
+      chartPlot.setAttribute("aria-label", subjects.length
+        ? "Scores: " + subjects.map(function (s) { return s.name + " " + s.score + "%"; }).join(", ")
+        : "No scores yet");
+
+      // Status card: a word, a short detail and one coloured tick per subject.
+      statusTicks.replaceChildren();
+      for (const s of subjects) {
+        const tick = document.createElement("span");
+        if (isFailing(s.score)) tick.className = "fail";
+        statusTicks.appendChild(tick);
+      }
+      if (subjects.length === 0) {
+        statusWord.textContent = "No grades yet";
+        statusWord.className = "status-word none";
+        statusDetail.textContent = "Add subjects to see a status.";
+      } else if (failing.length === 0) {
+        statusWord.textContent = "On track";
+        statusWord.className = "status-word";
+        statusDetail.textContent = "Every subject is passing.";
+      } else {
+        statusWord.textContent = "Needs help";
+        statusWord.className = "status-word bad";
+        statusDetail.textContent = failing.length + (failing.length === 1 ? " subject is" : " subjects are") + " failing.";
+      }
+
+      // Chips under the search box: one per failing subject.
+      helpChips.replaceChildren();
+      chipsLabel.hidden = failing.length === 0;
+      for (const s of failing) {
+        const chip = el("button", s.name);
+        chip.type = "button";
+        chip.className = "chip";
+        chip.setAttribute("aria-label", "Get help with " + s.name);
+        chip.addEventListener("click", function () { openHelp(s.name); });
+        helpChips.appendChild(chip);
+      }
+    }
+
     // ===== Subjects =====
 
     const subjectForm = document.getElementById("subjectForm");
@@ -432,77 +1097,91 @@
     // Redraw the subject list and GPA from the data.
     function render() {
       subjectList.replaceChildren();
+
+      if (currentStudent.subjects.length === 0) {
+        const empty = el("li", canEditGrades() ? "No subjects yet. Add the first one above." : "No subjects yet.");
+        empty.className = "empty";
+        subjectList.appendChild(empty);
+      }
+
       currentStudent.subjects.forEach(function (s, index) {
+        const failing = isFailing(s.score);
         const li = document.createElement("li");
-        if (isFailing(s.score)) {
-          // A failing subject's name is a button that opens the help panel.
+        li.className = "subject-row" + (failing ? " failing" : "");
+
+        // Name. A failing subject's name is a button that opens the help panel.
+        const nameCell = document.createElement("div");
+        nameCell.className = "subject-name";
+        if (failing) {
           const helpButton = el("button", s.name);
           helpButton.type = "button";
           helpButton.className = "link-button";
           helpButton.title = "Get help with " + s.name;
-          helpButton.addEventListener("click", function () { showHelp(s.name); });
-          li.appendChild(helpButton);
-          li.appendChild(el("span", " — "));
+          helpButton.addEventListener("click", function () { openHelp(s.name); });
+          nameCell.appendChild(helpButton);
         } else {
-          li.appendChild(el("span", s.name + " — "));
+          nameCell.textContent = s.name;
+        }
+        li.appendChild(nameCell);
+
+        // Score. Students only see it; a signed-in teacher gets a box to change it.
+        if (canEditGrades()) {
+          const scoreCell = document.createElement("div");
+          scoreCell.className = "score";
+          const scoreBox = document.createElement("input");
+          scoreBox.type = "number";
+          scoreBox.min = "0";
+          scoreBox.max = "100";
+          scoreBox.inputMode = "decimal";
+          scoreBox.value = s.score;
+          scoreBox.className = "score-edit";
+          scoreBox.setAttribute("aria-label", "Score for " + s.name);
+          scoreBox.addEventListener("change", function () {
+            if (!canEditGrades()) return;
+            const newScore = toNumber(scoreBox.value);
+            const problem = checkSubject(s.name, newScore, s.credits);
+            if (problem) {
+              formMessage.textContent = problem;
+              scoreBox.value = s.score;   // put the old score back
+              return;
+            }
+            s.score = newScore;
+            formMessage.textContent = "";
+            save();
+            render();
+          });
+          scoreCell.appendChild(scoreBox);
+          scoreCell.appendChild(el("span", "%"));
+          li.appendChild(scoreCell);
+        } else {
+          const scoreCell = el("div", s.score + "%");
+          scoreCell.className = "score";
+          li.appendChild(scoreCell);
         }
 
-        // Students only see the score. Only a signed-in teacher gets
-        // the score box and the Delete button.
-        if (!canEditGrades()) {
-          li.appendChild(el("span", s.score + "% — " + s.credits + " credits"));
-          if (isFailing(s.score)) {
-            li.classList.add("failing");
-            li.appendChild(el("span", " — FAILING"));
-          }
-          subjectList.appendChild(li);
-          return;
+        const credits = el("div", s.credits + (s.credits === 1 ? " credit" : " credits"));
+        credits.className = "credits";
+        li.appendChild(credits);
+
+        const badge = el("span", failing ? "Failing" : "Passing");
+        badge.className = "badge" + (failing ? " fail" : "");
+        li.appendChild(badge);
+
+        // Delete button: teachers only.
+        if (canEditGrades()) {
+          const deleteButton = el("button", "Delete");
+          deleteButton.type = "button";
+          deleteButton.className = "delete danger";
+          deleteButton.setAttribute("aria-label", "Delete " + s.name);
+          deleteButton.addEventListener("click", function () {
+            if (!canEditGrades()) return;
+            if (!confirm("Delete " + s.name + " for " + currentStudent.name + "?")) return;
+            currentStudent.subjects.splice(index, 1);
+            save();
+            render();
+          });
+          li.appendChild(deleteButton);
         }
-
-        // Score box: change it to edit the score.
-        const scoreBox = document.createElement("input");
-        scoreBox.type = "number";
-        scoreBox.min = "0";
-        scoreBox.max = "100";
-        scoreBox.value = s.score;
-        scoreBox.className = "score-edit";
-        scoreBox.setAttribute("aria-label", "Score for " + s.name);
-        scoreBox.addEventListener("change", function () {
-          if (!canEditGrades()) return;
-          const newScore = toNumber(scoreBox.value);
-          const problem = checkSubject(s.name, newScore, s.credits);
-          if (problem) {
-            formMessage.textContent = problem;
-            scoreBox.value = s.score;   // put the old score back
-            return;
-          }
-          s.score = newScore;
-          formMessage.textContent = "";
-          save();
-          render();
-        });
-        li.appendChild(scoreBox);
-
-        li.appendChild(el("span", "% — " + s.credits + " credits"));
-
-        if (isFailing(s.score)) {
-          li.classList.add("failing");
-          li.appendChild(el("span", " — FAILING"));
-        }
-
-        // Delete button: removes this subject.
-        const deleteButton = el("button", "Delete");
-        deleteButton.type = "button";
-        deleteButton.className = "delete";
-        deleteButton.setAttribute("aria-label", "Delete " + s.name);
-        deleteButton.addEventListener("click", function () {
-          if (!canEditGrades()) return;
-          if (!confirm("Delete " + s.name + " for " + currentStudent.name + "?")) return;
-          currentStudent.subjects.splice(index, 1);
-          save();
-          render();
-        });
-        li.appendChild(deleteButton);
 
         subjectList.appendChild(li);
       });
@@ -511,6 +1190,7 @@
       gpaValue.textContent = (gpa === null) ? "—" : gpa.toFixed(2);
 
       renderClassTable();
+      renderStats();
     }
 
     // ===== Class table (Teacher mode) =====
@@ -559,6 +1239,7 @@
 
     // ===== Help panel =====
 
+    const helpArea = document.getElementById("helpArea");
     const helpIntro = document.getElementById("helpIntro");
     const helpContent = document.getElementById("helpContent");
 
@@ -593,6 +1274,12 @@
     }
 
     const TIMEOUT_MS = 10000;   // 10 seconds
+
+    // Open the help panel for a subject and scroll down to it.
+    function openHelp(subjectName) {
+      showHelp(subjectName);
+      helpArea.scrollIntoView({ behavior: scrollBehaviour(), block: "start" });
+    }
 
     function showHelp(subjectName) {
       const settings = subjectSettings(subjectName);
@@ -696,6 +1383,8 @@
         const img = document.createElement("img");
         img.src = thumb.url;
         img.alt = "";
+        img.width = 320;        // size given up front so the page doesn't jump
+        img.height = 180;
         img.loading = "lazy";
         link.appendChild(img);
       }
@@ -804,6 +1493,7 @@
       box.className = "search-box";
       const button = el("button", "Search YouTube for more");
       button.type = "button";
+      button.className = "primary";
       const counter = el("span", "");
       counter.className = "search-counter";
       box.appendChild(button);
@@ -977,6 +1667,29 @@
       }
     }
 
+    // ===== Search box at the top =====
+
+    const askForm = document.getElementById("askForm");
+    const askInput = document.getElementById("askInput");
+    const askMessage = document.getElementById("askMessage");
+
+    askForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      const subject = askInput.value.trim();
+      if (!subject) {
+        askMessage.textContent = "Type a subject first, e.g. Math";
+        askInput.focus();
+        return;
+      }
+      if (subject.length > 60) {
+        askMessage.textContent = "Keep it short: just the subject name";
+        return;
+      }
+      askMessage.textContent = "";
+      openHelp(subject);
+    });
+    askInput.addEventListener("input", function () { askMessage.textContent = ""; });
+
     // ===== Student picker =====
 
     const studentPicker = document.getElementById("studentPicker");
@@ -1085,11 +1798,12 @@
     function showMode() {
       const isTeacher = (signedInTeacher !== null);
       roleToggle.hidden = isTeacher;
-      roleToggle.textContent = "Student";
       signedInBar.hidden = !isTeacher;
       signedInText.textContent = isTeacher ? "Signed in as " + signedInTeacher : "";
-      // The class table shows every student, so only a signed-in teacher sees it.
+      // The class table shows every student, so only a signed-in teacher sees it
+      // (and the "Class" links in the menus).
       classArea.hidden = !isTeacher;
+      document.querySelectorAll(".teacher-only").forEach(function (link) { link.hidden = !isTeacher; });
 
       // Editing tools are for teachers only; students just view their grades.
       subjectForm.hidden = !isTeacher;
@@ -1100,17 +1814,19 @@
       render();   // redraw so score boxes and Delete buttons appear or disappear
     }
 
-    // Clicking the toggle in Student mode opens the sign-in box.
+    // Clicking the button in Student mode opens the sign-in box.
     roleToggle.addEventListener("click", function () {
       signInArea.hidden = false;
       signInMessage.textContent = "";
-      teacherIdInput.focus();
+      signInArea.scrollIntoView({ behavior: scrollBehaviour(), block: "center" });
+      teacherIdInput.focus({ preventScroll: true });
     });
 
     document.getElementById("cancelSignInButton").addEventListener("click", function () {
       signInForm.reset();
       signInMessage.textContent = "";
       signInArea.hidden = true;
+      roleToggle.focus();
     });
 
     signInForm.addEventListener("submit", async function (event) {
@@ -1148,6 +1864,7 @@
     document.getElementById("signOutButton").addEventListener("click", function () {
       signedInTeacher = null;
       showMode();
+      roleToggle.focus();
     });
 
     showMode();
@@ -1177,6 +1894,22 @@
       hashOutput.value = await sha256Hex(passcode);
       hashMessage.textContent = "";
       hashOutput.select();   // ready to copy with Ctrl+C
+    });
+
+    // ===== Highlight the menu link for the section on screen =====
+
+    const navLinks = document.querySelectorAll("[data-nav]");
+    const sectionWatcher = new IntersectionObserver(function (entries) {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const target = "#" + entry.target.id;
+        navLinks.forEach(function (link) {
+          link.classList.toggle("active", link.getAttribute("href") === target);
+        });
+      }
+    }, { rootMargin: "-35% 0px -60% 0px" });
+    ["overview", "gradesArea", "classArea", "helpArea", "setupArea"].forEach(function (id) {
+      sectionWatcher.observe(document.getElementById(id));
     });
   </script>
 </body>
