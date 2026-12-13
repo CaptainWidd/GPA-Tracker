@@ -7,7 +7,10 @@
   <title>GPA Tracker</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap">
+  <!-- The serif font loads in the background, so a slow or blocked font site never holds up the page. -->
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap"
+        onload="this.onload=null; this.rel='stylesheet'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap"></noscript>
   <style>
     /* ===== Colours and fonts (change the look here) ===== */
     :root {
@@ -910,7 +913,7 @@
       lastDraw: 0
     };
     const motionButton = document.getElementById("motionButton");
-    const NET_COLOURS = { ink: "#1d1c1a", bg: "#e9e7e2", fail: "#b4432f", label: "#6f6c66" };
+    const NET_COLOURS = { ink: "#1d1c1a", bg: "#e9e7e2", fail: "#b4432f", label: "#5f5c56" };
     const DECOR_DOTS = 38;
     const MAX_SUBJECT_DOTS = 24;
 
