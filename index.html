@@ -575,8 +575,67 @@
     footer .wrap > :last-child { grid-column: 7 / -1; }
     @media (max-width: 639px) { footer .wrap > * { grid-column: 1 / -1 !important; } }
 
+    /* ===== Widgets that answer the mouse =====
+       A widget grows a little while the mouse is on it (or, for links, while it has keyboard focus)
+       and shrinks back when the mouse leaves. It grows by transform only, so nothing beside it moves.
+       Growing: 180ms. Shrinking: 120ms. */
+    .widget {
+      position: relative;
+      transition: transform 120ms var(--ease), box-shadow 120ms var(--ease);
+    }
+    .widget .meter i, .widget .ring, .widget .ticks span, .widget .big, .widget .status-word {
+      transition: transform 120ms var(--ease);
+    }
+    .widget .big, .widget .status-word { transform-origin: left bottom; }
+    .widget .ticks span { transform-origin: bottom center; }
+    @media (hover: hover) and (pointer: fine) {
+      .widget:hover, a.widget:focus-visible {
+        z-index: 2;
+        transform: translateY(-2px) scale(1.04);   /* keeps the motion layer's 2px lift */
+        box-shadow: 0 22px 44px -24px rgba(29, 28, 26, 0.38);
+        transition-duration: 180ms;
+      }
+      .widget:hover :is(.meter i, .ring, .ticks span, .big, .status-word) { transition-duration: 180ms; }
+      .widget:hover .meter i { transform: translate(-50%, -50%) scale(1.5); }   /* the GPA dot swells */
+      .widget:hover .ring { transform: scale(1.06); }                            /* the pass ring swells */
+      .widget:hover .ticks span { transform: scaleY(1.3); }                      /* the status ticks stretch */
+      .widget:hover :is(.big, .status-word) { transform: scale(1.06); }          /* the big figure steps up */
+    }
+
+    /* Chart bars: each grows wider under the mouse and shows its score above it */
+    .bar {
+      position: relative;
+      transform-origin: bottom center;
+      transition: transform 120ms var(--ease), background-color 120ms var(--ease);
+    }
+    .bar::after {
+      content: attr(data-value);
+      position: absolute;
+      bottom: calc(100% + 6px);
+      left: 50%;
+      padding: 2px var(--s-2);
+      border-radius: var(--r-btn);
+      background: var(--ink);
+      color: var(--bg);
+      font-family: var(--mono);
+      font-size: var(--t-label);
+      white-space: nowrap;
+      opacity: 0;
+      transform: translateX(-50%) translateY(4px) scaleX(0.84);   /* scaleX undoes the bar's widening so the text stays true */
+      transition: opacity 120ms var(--ease), transform 120ms var(--ease);
+      pointer-events: none;
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .bar:hover { transform: scaleX(1.2); background: var(--ink-soft); transition-duration: 180ms; }
+      .bar.fail:hover { background: rgba(168, 61, 42, 0.18); }
+      .bar:hover::after { opacity: 1; transform: translateX(-50%) translateY(0) scaleX(0.84); transition-duration: 180ms; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { scroll-behavior: auto !important; }
+      /* nothing grows: the shadow and the score label still show which widget the mouse is on */
+      .widget:hover, a.widget:focus-visible, .widget:hover *, .bar:hover { transform: none !important; }
+      .bar:hover::after { transform: translateX(-50%) !important; }
     }
   </style>
   <link rel="stylesheet" href="assets/motion/motion.css">
@@ -671,7 +730,7 @@
           <h2 id="summary-h">Grade summary for <span id="summaryName"></span></h2>
         </div>
         <div class="stats">
-          <div class="card m-nolift">
+          <div class="card widget m-nolift">
             <h3>GPA</h3>
             <div class="hint">4.0 scale, weighted by credits</div>
             <div class="big"><span id="statGpa">—</span> <small>/ 4.0</small></div>
@@ -679,7 +738,7 @@
             <div class="meter-scale" aria-hidden="true"><span>0</span><span>2</span><span>4</span></div>
           </div>
 
-          <div class="card highlight m-nolift">
+          <div class="card highlight widget m-nolift">
             <h3>Subjects passing</h3>
             <div class="hint" id="passHint">Score of 60% or higher</div>
             <div class="ring" id="passRing">
@@ -687,7 +746,7 @@
             </div>
           </div>
 
-          <div class="card m-nolift">
+          <div class="card widget m-nolift">
             <h3>Scores by subject</h3>
             <div class="hint">The dashed line is the pass mark</div>
             <p class="chart-empty" id="chartEmpty">No scores yet.</p>
@@ -698,7 +757,7 @@
             <div class="labels" id="chartLabels" aria-hidden="true"></div>
           </div>
 
-          <div class="card m-nolift">
+          <div class="card widget m-nolift">
             <h3>Status</h3>
             <div class="hint">Changes as grades change</div>
             <div class="status-word none" id="statusWord" aria-live="polite">No grades yet</div>
@@ -1230,6 +1289,7 @@
         bar.className = "bar" + (isFailing(s.score) ? " fail" : "");
         bar.style.height = Math.min(100, Math.max(0, s.score)) + "%";
         bar.title = s.name + ": " + s.score + "%";
+        bar.dataset.value = s.score + "%";
         chartBars.appendChild(bar);
         chartLabels.appendChild(el("span", s.name));
       }
@@ -1564,7 +1624,7 @@
 
       const li = document.createElement("li");
       const link = newTabLink("", videoUrl);
-      link.className = "card video-card";   // lifts 2px on hover; the picture zooms inside its frame
+      link.className = "card widget video-card";   // lifts 2px on hover; the picture zooms inside its frame
 
       // Thumbnail picture (only from YouTube's own image server).
       const thumbs = thumbnails || {};
