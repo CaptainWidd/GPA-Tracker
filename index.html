@@ -559,6 +559,9 @@
     }
     details.work p { max-width: 62ch; color: var(--ink-soft); }
     input.hash-output { width: 100%; font-family: var(--mono); font-size: var(--t-small); }
+    .hash-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-3); margin-top: var(--s-4); }
+    .hash-row label { flex: 1 1 320px; }
+    .message.ok { color: var(--ink); }
 
     /* ===== Footer ===== */
     footer { border-top: 1px solid var(--line); }
@@ -841,11 +844,16 @@
           <p>Type a new teacher passcode (10 or more characters, made just for this page).
              Copy the hash into the teacher list in the settings. The passcode itself is never saved.</p>
           <form id="hashForm" novalidate>
-            <label>New passcode <input id="newPasscodeInput" type="password" name="new-password" autocomplete="new-password"></label>
+            <!-- autocomplete off and no password name: this box only makes a hash, it is not a sign-in,
+                 so the browser should not offer to save or suggest a password here -->
+            <label>New passcode <input id="newPasscodeInput" type="password" name="hash-source" autocomplete="off" data-lpignore="true" data-1p-ignore></label>
             <button type="submit" class="btn btn--secondary">Make hash</button>
           </form>
           <p id="hashMessage" class="message" aria-live="polite"></p>
-          <label>Hash <input id="hashOutput" type="text" readonly class="hash-output" spellcheck="false"></label>
+          <div class="hash-row">
+            <label>Hash <input id="hashOutput" type="text" readonly class="hash-output" spellcheck="false" placeholder="The hash shows here after Make hash"></label>
+            <button id="copyHashButton" type="button" class="btn btn--primary" disabled>Copy hash</button>
+          </div>
         </details>
       </div>
     </section>
@@ -2136,6 +2144,8 @@
       newPasscodeInput.value = "";
       hashOutput.value = "";
 
+      hashMessage.classList.remove("ok");
+      copyHashButton.disabled = true;
       if (passcode.length < 10) {
         hashMessage.textContent = "Use at least 10 characters";
         return;
@@ -2146,8 +2156,22 @@
       }
 
       hashOutput.value = await sha256Hex(passcode);
-      hashMessage.textContent = "";
-      hashOutput.select();   // ready to copy with Ctrl+C
+      copyHashButton.disabled = false;
+      hashMessage.classList.add("ok");
+      hashMessage.textContent = "Hash made. Press Copy hash, then paste it over PASTE-HASH-HERE in the teacher list.";
+      hashOutput.select();   // Ctrl+C works too
+    });
+
+    const copyHashButton = document.getElementById("copyHashButton");
+    copyHashButton.addEventListener("click", async function () {
+      if (!hashOutput.value) return;
+      try {
+        await navigator.clipboard.writeText(hashOutput.value);
+        hashMessage.textContent = "Hash copied. Paste it over PASTE-HASH-HERE in the teacher list, then commit and push.";
+      } catch (error) {
+        hashOutput.select();   // the clipboard was refused: the hash is selected for Ctrl+C instead
+        hashMessage.textContent = "Couldn't copy automatically. The hash is selected: press Ctrl+C.";
+      }
     });
 
     // ===== Highlight the menu link for the section on screen =====
