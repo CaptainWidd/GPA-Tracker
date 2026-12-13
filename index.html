@@ -16,7 +16,7 @@
       --panel-2: #f7f6f3;
       --ink: #1d1c1a;
       --ink-soft: #3a3835;
-      --muted: #6f6c66;
+      --muted: #5f5c56;       /* dark enough to read on stone (about 5:1) */
       --line: rgba(29, 28, 26, 0.12);
       --line-2: rgba(29, 28, 26, 0.22);
       --fail: #b4432f;        /* muted brick red */
@@ -169,7 +169,7 @@
       color: var(--ink);
     }
     .ask-field input:focus { outline: none; }   /* the underline darkens instead */
-    .ask-field input::placeholder { color: #8f8b84; }
+    .ask-field input::placeholder { color: #7d7973; }
     .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
     .chips-label { margin: 26px 0 0; font-size: 12px; color: var(--muted); }
     .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
@@ -186,15 +186,18 @@
     }
     .hero-art { position: relative; height: clamp(320px, 52vh, 560px); }
     #network { display: block; width: 100%; height: 100%; }
-    .art-caption {
+    .art-foot {
       position: absolute;
       right: 0;
       bottom: 0;
-      margin: 0;
-      font-size: 12px;
-      color: var(--muted);
-      text-align: right;
+      left: 0;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 12px;
     }
+    .art-caption { margin: 0; font-size: 12px; color: var(--muted); text-align: right; }
+    .art-foot button { min-height: 30px; padding: 4px 12px; font-size: 12px; flex-shrink: 0; }
     @media (max-width: 900px) {
       .hero { grid-template-columns: minmax(0, 1fr); min-height: 0; padding-top: 24px; }
       .hero-art { height: 320px; }
@@ -562,7 +565,10 @@
 
         <div class="hero-art">
           <canvas id="network" role="img" aria-label="No subjects yet"></canvas>
-          <p class="art-caption">Each labelled dot is a subject. Bigger means more credits; hollow means failing.</p>
+          <div class="art-foot">
+            <p class="art-caption">Each labelled dot is a subject. Bigger means more credits; hollow means failing.</p>
+            <button id="motionButton" type="button" aria-pressed="false">Pause motion</button>
+          </div>
         </div>
       </div>
 
@@ -900,8 +906,10 @@
       h: 0,
       running: false,
       onScreen: true,
+      paused: false,        // the "Pause motion" button
       lastDraw: 0
     };
+    const motionButton = document.getElementById("motionButton");
     const NET_COLOURS = { ink: "#1d1c1a", bg: "#e9e7e2", fail: "#b4432f", label: "#6f6c66" };
     const DECOR_DOTS = 38;
     const MAX_SUBJECT_DOTS = 24;
@@ -959,7 +967,7 @@
       ctx.clearRect(0, 0, w, h);
 
       const drift = reduceMotion() ? 0 : 0.012;
-      const t = time / 1000;
+      const t = (net.paused ? net.pausedAt : time) / 1000;   // paused: freeze where it is
       const pts = net.nodes.map(function (n) {
         return {
           n: n,
@@ -1033,7 +1041,8 @@
 
     // Start or stop the gentle drift depending on whether anyone can see it.
     function updateNetworkMotion() {
-      const shouldRun = net.onScreen && !document.hidden && !reduceMotion();
+      const shouldRun = net.onScreen && !document.hidden && !reduceMotion() && !net.paused;
+      motionButton.hidden = reduceMotion();   // nothing moves then, so no button needed
       if (shouldRun && !net.running) {
         net.running = true;
         requestAnimationFrame(networkTick);
@@ -1042,6 +1051,14 @@
         drawNetwork(performance.now());
       }
     }
+
+    motionButton.addEventListener("click", function () {
+      net.paused = !net.paused;
+      if (net.paused) net.pausedAt = performance.now();
+      motionButton.textContent = net.paused ? "Play motion" : "Pause motion";
+      motionButton.setAttribute("aria-pressed", String(net.paused));
+      updateNetworkMotion();
+    });
 
     new ResizeObserver(sizeNetwork).observe(networkCanvas);
     new IntersectionObserver(function (entries) {
